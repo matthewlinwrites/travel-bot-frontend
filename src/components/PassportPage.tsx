@@ -4,6 +4,8 @@ import { searchPassportPlaces } from "../api/passport";
 import { usePassport } from "../contexts/passportContext";
 import type { CountryStamp, PassportStatus, PlaceKind, PlaceSuggestion, SavedPlace } from "../types/passport";
 import { flagEmoji } from "../utils/flags";
+import { useHomeBase } from "../hooks/useHomeBase";
+import type { HomeBase } from "../types/homeBase";
 import { PassportButtons } from "./PassportButtons";
 import { PlaceVisits } from "./PlaceVisits";
 
@@ -368,18 +370,19 @@ function PlaceList({ places, status }: { places: SavedPlace[]; status: PassportS
   );
 }
 
-function FitToPlaces({ places }: { places: SavedPlace[] }) {
+function FitToPlaces({ places, home }: { places: SavedPlace[]; home: HomeBase | null }) {
   const map = useMap();
-  const key = places.map((p) => p.place_id).join("|");
+  const key = places.map((p) => p.place_id).join("|") + `|home:${home?.place_id ?? ""}`;
   useEffect(() => {
-    if (!map || places.length === 0) return;
-    if (places.length === 1) {
-      map.setCenter({ lat: places[0].lat, lng: places[0].lng });
-      map.setZoom(places[0].kind === "country" ? 4 : 10);
+    const points = [...places, ...(home ? [home] : [])];
+    if (!map || points.length === 0) return;
+    if (points.length === 1) {
+      map.setCenter({ lat: points[0].lat, lng: points[0].lng });
+      map.setZoom(places[0]?.kind === "country" ? 4 : 10);
       return;
     }
     const bounds = new google.maps.LatLngBounds();
-    places.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
+    points.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
     map.fitBounds(bounds, 48);
     // Refit only when the set of places changes, not on every status edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -388,6 +391,7 @@ function FitToPlaces({ places }: { places: SavedPlace[] }) {
 }
 
 function PassportMap({ places }: { places: SavedPlace[] }) {
+  const { home } = useHomeBase();
   if (!API_KEY) {
     return (
       <div className="flex h-full items-center justify-center bg-gray-100 p-8 text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400">
@@ -398,7 +402,12 @@ function PassportMap({ places }: { places: SavedPlace[] }) {
   return (
     <APIProvider apiKey={API_KEY}>
       <Map defaultCenter={{ lat: 20, lng: 0 }} defaultZoom={2} mapId="travel-bot-map" className="h-full w-full">
-        <FitToPlaces places={places} />
+        <FitToPlaces places={places} home={home} />
+        {home && (
+          <AdvancedMarker position={{ lat: home.lat, lng: home.lng }} title="Home base" zIndex={40}>
+            <Pin background="#2563eb" borderColor="#1e3a8a" glyph="🏠" scale={1.15} />
+          </AdvancedMarker>
+        )}
         {places.map((p) => (
           <AdvancedMarker key={p.place_id} position={{ lat: p.lat, lng: p.lng }} title={`${p.name} (${p.status === "been" ? "been" : "want to go"})`}>
             <Pin background={PIN[p.status].background} borderColor={PIN[p.status].border} glyph={PIN[p.status].glyph} glyphColor="#fff" />

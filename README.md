@@ -46,6 +46,16 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
   (or a start time and a duration), nothing is added and it asks you for them. Your
   reply ("3pm to 5pm") then completes the request.
 
+**Home base** (your home address)
+- Set, change or remove it in **Settings → Home base** by searching for your address.
+  Changes save immediately.
+- It shows as a 🏠 pin on the Passport map.
+- The assistant uses it as the default starting point for trips, flights and travel
+  times. It only sees your **city and country**, never your street address.
+- It's stored in its own `home_base` table: one row per user, holding Google's
+  canonical address. The server looks the place up by its Google id, like passport
+  places.
+
 **Passport** (places you've been and want to go)
 - Mark any place as **✓ Been here** or **★ Want to go**: from a map pin's details
   panel, or from the Passport page's search ("Japan", "Lisbon", "Louvre Museum").

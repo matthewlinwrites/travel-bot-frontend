@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { getGoogleAuthUrl, disconnectGoogle } from "../api/google";
+import { HomeBaseSection } from "./HomeBaseSection";
 
 interface Props {
   onBack: () => void;
@@ -82,6 +83,8 @@ export function SettingsPage({ onBack }: Props) {
               </div>
             </div>
           </section>
+
+          <HomeBaseSection />
 
           {/* Calendar section */}
           <section>
