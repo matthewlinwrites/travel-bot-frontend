@@ -3,6 +3,13 @@ import ReactMarkdown, {
   type ExtraProps,
 } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { Element, ElementContent } from "hast";
+import {
+  isItineraryList,
+  parseItineraryItem,
+  type ItineraryItem,
+} from "../utils/itinerary";
+import { ItineraryCard } from "./ItineraryCard";
 
 /**
  * Tailwind-styled element overrides for rendered markdown.
@@ -27,10 +34,99 @@ function domProps<P extends ExtraProps & { className?: string }>({
   return rest;
 }
 
+/** Plain text of a hast subtree (like hast-util-to-string). */
+function textOf(node: ElementContent | Element): string {
+  if (node.type === "text") return node.value;
+  if (node.type === "element") {
+    if (node.tagName === "br") return " ";
+    return node.children.map(textOf).join("");
+  }
+  return "";
+}
+
+function isList(node: ElementContent): node is Element {
+  return (
+    node.type === "element" && (node.tagName === "ul" || node.tagName === "ol")
+  );
+}
+
+function isListItem(node: ElementContent): node is Element {
+  return node.type === "element" && node.tagName === "li";
+}
+
+/** Split an `<li>` into its own text and the text of its nested sub-items. */
+function splitListItem(li: Element): { text: string; subItems: string[] } {
+  const own: string[] = [];
+  const subItems: string[] = [];
+  for (const child of li.children) {
+    if (isList(child)) {
+      for (const sub of child.children.filter(isListItem)) {
+        subItems.push(textOf(sub).trim());
+      }
+    } else {
+      // Separate block children (e.g. <p> in loose lists) with a space.
+      own.push(textOf(child));
+    }
+  }
+  return { text: own.join(" ").replace(/\s+/g, " ").trim(), subItems };
+}
+
+/**
+ * If most items of a list look like itinerary entries (have a time or a
+ * location), return a card model for every item; otherwise null so the list
+ * renders as ordinary bullets. Partial (streaming) items that don't qualify
+ * yet simply keep the list as bullets until enough of them do.
+ */
+function itineraryCards(list: Element | undefined): ItineraryItem[] | null {
+  if (!list) return null;
+  const parts = list.children.filter(isListItem).map(splitListItem);
+  const parsed = parts.map((p) => parseItineraryItem(p.text, p.subItems));
+  if (!isItineraryList(parsed)) return null;
+  return parsed.map(
+    (item, i) =>
+      item ?? {
+        title: parts[i].text,
+        details: parts[i].subItems
+          .filter(Boolean)
+          .map((value) => ({ label: "", value })),
+      },
+  );
+}
+
+function ItineraryList({ items }: { items: ItineraryItem[] }) {
+  return (
+    <ul className="my-3 list-none space-y-2 p-0 first:mt-0 last:mb-0">
+      {items.map((item, i) => (
+        <ItineraryCard key={i} item={item} />
+      ))}
+    </ul>
+  );
+}
+
+/** A paragraph consisting only of bold text, e.g. `**Dec 27, 2026**`. */
+function isBoldHeading(node: Element | undefined): boolean {
+  if (!node) return false;
+  const kids = node.children.filter(
+    (c) => !(c.type === "text" && c.value.trim() === ""),
+  );
+  return (
+    kids.length === 1 &&
+    kids[0].type === "element" &&
+    kids[0].tagName === "strong" &&
+    textOf(kids[0]).trim().length <= 60
+  );
+}
+
 const components: Components = {
-  p: (props) => (
-    <p className="my-2 first:mt-0 last:mb-0" {...domProps(props)} />
-  ),
+  p: (props) =>
+    isBoldHeading(props.node) ? (
+      <p
+        className="mt-4 mb-2 border-b border-gray-300 pb-1 text-sm text-gray-900 first:mt-0 last:mb-0 dark:border-gray-600 dark:text-gray-100"
+        {...domProps(props)}
+      />
+    ) : (
+      <p className="my-2 first:mt-0 last:mb-0" {...domProps(props)} />
+    ),
   strong: (props) => <strong className="font-semibold" {...domProps(props)} />,
   em: (props) => <em className="italic" {...domProps(props)} />,
   h1: (props) => (
@@ -57,18 +153,26 @@ const components: Components = {
       {...domProps(props)}
     />
   ),
-  ul: (props) => (
-    <ul
-      className="my-2 list-disc space-y-1 pl-5 first:mt-0 last:mb-0 [&_ul]:my-1 [&_ul]:list-[circle] [&_ol]:my-1"
-      {...domProps(props)}
-    />
-  ),
-  ol: (props) => (
-    <ol
-      className="my-2 list-decimal space-y-1 pl-5 first:mt-0 last:mb-0 [&_ol]:my-1 [&_ul]:my-1"
-      {...domProps(props)}
-    />
-  ),
+  ul: (props) => {
+    const cards = itineraryCards(props.node);
+    if (cards) return <ItineraryList items={cards} />;
+    return (
+      <ul
+        className="my-2 list-disc space-y-1 pl-5 first:mt-0 last:mb-0 [&_ul]:my-1 [&_ul]:list-[circle] [&_ol]:my-1"
+        {...domProps(props)}
+      />
+    );
+  },
+  ol: (props) => {
+    const cards = itineraryCards(props.node);
+    if (cards) return <ItineraryList items={cards} />;
+    return (
+      <ol
+        className="my-2 list-decimal space-y-1 pl-5 first:mt-0 last:mb-0 [&_ol]:my-1 [&_ul]:my-1"
+        {...domProps(props)}
+      />
+    );
+  },
   li: (props) => <li className="pl-1 [&>p]:my-1" {...domProps(props)} />,
   a: (props) => (
     <a
