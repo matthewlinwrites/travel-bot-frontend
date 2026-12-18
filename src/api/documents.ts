@@ -47,16 +47,20 @@ export async function unlinkDocument(threadId: number, kind: DocKind): Promise<v
 export async function linkFile(
   threadId: number,
   url: string,
-  title: string
+  title: string,
+  replace = false
 ): Promise<{ link: LinkedFile; links: LinkedFile[]; documents: TripDocument[] }> {
   const res = await fetch(`${API_BASE}/threads/${threadId}/links`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ url, title }),
+    body: JSON.stringify({ url, title, replace }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new DocsError(typeof body.detail === "string" ? body.detail : "Couldn't link that file.");
+    const detail = body.detail;
+    // replace_needed: the chat already has a Doc/Sheet of this kind.
+    if (detail && typeof detail === "object") throw new DocsError(detail.message, detail.code);
+    throw new DocsError(typeof detail === "string" ? detail : "Couldn't link that file.");
   }
   return body;
 }

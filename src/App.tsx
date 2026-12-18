@@ -6,6 +6,7 @@ import { DocumentButtons } from "./components/DocumentButtons";
 import { RightPanel } from "./components/RightPanel";
 import { LinkFileButton } from "./components/LinkFileButton";
 import { useThreadDocuments } from "./hooks/useThreadDocuments";
+import type { DocsError } from "./api/documents";
 import { linkView, type DocKind, type LinkedFile, type PanelView, type TripDocument } from "./types/documents";
 import { LoginPage } from "./components/LoginPage";
 import { RegisterPage } from "./components/RegisterPage";
@@ -66,9 +67,18 @@ function AppContent() {
     return out;
   }, [docs.links]);
   const handleLink = useCallback(
-    async (url: string, title: string) => {
-      const link = await linkExistingFile(url, title);
+    async (url: string, title: string): Promise<boolean> => {
+      let link;
+      try {
+        link = await linkExistingFile(url, title);
+      } catch (e) {
+        // One Doc and one Sheet per chat: replacing needs the user's OK.
+        if ((e as DocsError).code !== "replace_needed") throw e;
+        if (!window.confirm((e as Error).message)) return false;
+        link = await linkExistingFile(url, title, true);
+      }
       showPanel(linkView(link.id));
+      return true;
     },
     [linkExistingFile, showPanel]
   );
