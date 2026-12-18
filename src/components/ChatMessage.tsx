@@ -7,6 +7,7 @@ interface Props {
 
 export function ChatMessage({ message }: Props) {
   const isUser = message.role === "user";
+  const content = isUser ? message.content : mergeDuplicateDateSections(message.content);
 
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-4`}>
