@@ -38,7 +38,7 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 **Google Calendar**
 - Connect or disconnect Google Calendar from Settings (OAuth, read + write access).
 - Calendar page: week view showing as many days as fit on screen, event details popover,
-  keyboard shortcuts `j` / `k` (next / previous) and `t` (today).
+  keyboard shortcuts `t` (today) and `d` / `w` / `m` (day / week / month view).
 - From chat you can **add**, **update** (rename, move, change details), and **delete**
   events: "Add Arona Spa to Dec 27 from 3pm to 5pm", "Move dinner to 8pm",
   "Cancel the spa".

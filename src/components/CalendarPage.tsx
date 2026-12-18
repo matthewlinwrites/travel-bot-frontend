@@ -413,17 +413,6 @@ export function CalendarPage({ onBack }: Props) {
     fetchEvents();
   }, [fetchEvents]);
 
-  const navigate = useCallback(
-    (offset: number) => {
-      setSelected(null);
-      setAnchor((prev) =>
-        view === "month"
-          ? new Date(prev.getFullYear(), prev.getMonth() + offset, 1)
-          : addDays(prev, offset * (view === "week" ? 7 : 1))
-      );
-    },
-    [view]
-  );
   const goToToday = useCallback(() => {
     setSelected(null);
     setAnchor(startOfDay(new Date()));
@@ -438,7 +427,7 @@ export function CalendarPage({ onBack }: Props) {
     setView("day");
   }, []);
 
-  // Keyboard shortcuts: d/w/m switch views, t = today, j/k or arrows move.
+  // Keyboard shortcuts: d/w/m switch views, t = today.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -449,17 +438,14 @@ export function CalendarPage({ onBack }: Props) {
       else if (k === "d") changeView("day");
       else if (k === "w") changeView("week");
       else if (k === "m") changeView("month");
-      else if (k === "j" || k === "n" || e.key === "ArrowRight") navigate(1);
-      else if (k === "k" || k === "p" || e.key === "ArrowLeft") navigate(-1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate, goToToday, changeView]);
+  }, [goToToday, changeView]);
 
   const openEvent = (event: CalendarEvent, el: HTMLElement) =>
     setSelected({ event, rect: el.getBoundingClientRect() });
 
-  const viewNoun = view === "day" ? "day" : view === "week" ? "week" : "month";
 
   let body: ReactNode = null;
   if (connected) {
@@ -518,12 +504,6 @@ export function CalendarPage({ onBack }: Props) {
         </div>
         <button onClick={goToToday} className={`${pillButton} mr-2`} title={`Today (t)`}>
           Today
-        </button>
-        <button onClick={() => navigate(-1)} className={iconButton} aria-label={`Previous ${viewNoun}`} title={`Previous ${viewNoun} (k)`}>
-          <Chevron dir="left" />
-        </button>
-        <button onClick={() => navigate(1)} className={iconButton} aria-label={`Next ${viewNoun}`} title={`Next ${viewNoun} (j)`}>
-          <Chevron dir="right" />
         </button>
         <h2 className="ml-3 min-w-0 truncate text-lg text-gray-800 sm:text-[22px] dark:text-gray-100">
           {formatTitle(view, anchor, days)}
