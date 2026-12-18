@@ -71,6 +71,12 @@ flowchart LR
   G --> H[Right panel tab<br/>embeds the file]
 ```
 
+- **🔗 Link** (top right of the chat) attaches an existing Google Doc or Sheet by its
+  URL, with an optional name. Each linked file gets its own 🔗 tab, where you edit it
+  in Google's editor as yourself. Up to 10 per chat; **Unlink** detaches it (the file
+  stays in Drive). The app never writes to linked files: its `drive.file` permission
+  only covers files it created, and *Update* would overwrite your content. Linked
+  files live in their own `linked_document` table.
 - Asking for a change ("move Hakone to the Tokyo days", "…in the doc") rewrites the
   plan with the change applied. Everyday verbs like *add* or *move* only count as
   calendar changes next to a time or date ("move dinner to 8pm"), or with words
