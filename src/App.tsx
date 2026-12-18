@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { Chat } from "./components/Chat";
 import { Sidebar } from "./components/Sidebar";
 import { MapPanel } from "./components/MapPanel";
@@ -6,6 +6,8 @@ import { LoginPage } from "./components/LoginPage";
 import { RegisterPage } from "./components/RegisterPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { CalendarPage } from "./components/CalendarPage";
+import { PassportPage } from "./components/PassportPage";
+import { PassportProvider } from "./contexts/PassportProvider";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import type { Place, Thread } from "./types/chat";
 import {
@@ -15,7 +17,7 @@ import {
   updateThreadTitle,
 } from "./api/threads";
 
-type View = "login" | "register" | "chat" | "settings" | "calendar";
+type View = "login" | "register" | "chat" | "settings" | "calendar" | "passport";
 
 function AppContent() {
   const { user, isAuthLoading, logout, refreshUser } = useAuth();
@@ -135,6 +137,11 @@ function AppContent() {
   }
 
   // Calendar page
+  if (currentView === "passport") {
+    return <PassportPage onBack={() => setCurrentView("chat")} />;
+  }
+
+  // Calendar page
   if (currentView === "calendar") {
     return <CalendarPage onBack={() => setCurrentView("chat")} />;
   }
@@ -151,6 +158,7 @@ function AppContent() {
         onRenameThread={handleRenameThread}
         onOpenSettings={() => setCurrentView("settings")}
         onOpenCalendar={() => setCurrentView("calendar")}
+        onOpenPassport={() => setCurrentView("passport")}
         onLogout={handleLogout}
         userDisplayName={user.display_name || user.email}
         googleCalendarConnected={user.google_calendar_connected}
@@ -177,10 +185,18 @@ function AppContent() {
   );
 }
 
+/** The passport follows the logged-in user (reloaded on login, cleared on logout). */
+function WithPassport({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return <PassportProvider userId={user?.id ?? null}>{children}</PassportProvider>;
+}
+
 function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <WithPassport>
+        <AppContent />
+      </WithPassport>
     </AuthProvider>
   );
 }

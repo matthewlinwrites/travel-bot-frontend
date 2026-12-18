@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchPlaceDetails } from "../api/places";
+import { PassportButtons } from "./PassportButtons";
 import type { Place, PlaceDetails } from "../types/chat";
 
 // Details stay valid for the session; avoid refetching (and re-billing) on reopen.
@@ -111,6 +112,9 @@ export function PlaceDetailsPanel({ place, glyph, onClose }: Props) {
             {priceLevel && <span className="font-medium text-green-700 dark:text-green-400">{priceLevel}</span>}
             {priceLevel && typeLabel && <span>·</span>}
             {typeLabel && <span>{typeLabel}</span>}
+          </div>
+          <div className="mt-3">
+            <PassportButtons placeId={place.place_id} />
           </div>
           {details?.open_now != null && (
             <div className={`mt-1 font-medium ${details.open_now ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
