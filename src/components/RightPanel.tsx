@@ -12,6 +12,8 @@ interface Props {
   generating: DocKind | null;
   problem: DocsProblem | null;
   onDismissProblem: () => void;
+  /** Unlink the Doc or Sheet from this chat (it stays in Google Drive). */
+  onUnlink: (kind: DocKind) => void;
   map: ReactNode;
 }
 
@@ -22,7 +24,16 @@ const TABS: { view: PanelView; label: string }[] = [
 ];
 
 /** The right side of the chat: the map, or this thread's Google Doc / Sheet. */
-export function RightPanel({ view, onViewChange, documents, generating, problem, onDismissProblem, map }: Props) {
+export function RightPanel({
+  view,
+  onViewChange,
+  documents,
+  generating,
+  problem,
+  onDismissProblem,
+  onUnlink,
+  map,
+}: Props) {
   // A tab per thing that exists (or is being written); Map is always there.
   const tabs = TABS.filter((t) => t.view === "map" || documents[t.view] || generating === t.view);
   const doc = view === "map" ? undefined : documents[view];
@@ -47,15 +58,32 @@ export function RightPanel({ view, onViewChange, documents, generating, problem,
             </button>
           ))}
           {doc && (
-            <a
-              href={doc.url}
-              target="_blank"
-              rel="noreferrer"
-              className="ml-auto truncate text-sm text-blue-600 hover:underline dark:text-blue-400"
-              title={doc.title}
-            >
-              Open in {DOC_LABEL[doc.kind]} ↗
-            </a>
+            <div className="ml-auto flex min-w-0 items-center gap-3">
+              <a
+                href={doc.url}
+                target="_blank"
+                rel="noreferrer"
+                className="truncate text-sm text-blue-600 hover:underline dark:text-blue-400"
+                title={doc.title}
+              >
+                Open in {DOC_LABEL[doc.kind]} ↗
+              </a>
+              <button
+                type="button"
+                disabled={generating === doc.kind}
+                onClick={() => {
+                  const ok = window.confirm(
+                    `Unlink "${doc.title}" from this chat?\n\nIt stays in your Google Drive. ` +
+                      `Creating a ${DOC_LABEL[doc.kind]} again will make a new file.`
+                  );
+                  if (ok) onUnlink(doc.kind);
+                }}
+                title={`Unlink this ${DOC_LABEL[doc.kind]} from the chat (keeps it in Drive)`}
+                className="shrink-0 rounded-md border border-gray-300 px-2 py-0.5 text-xs text-gray-600 hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-red-900/20"
+              >
+                Unlink
+              </button>
+            </div>
           )}
         </div>
       )}

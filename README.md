@@ -55,6 +55,8 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 - Each conversation has at most one Doc and one Sheet. **Update** rewrites the same
   file, so your Drive doesn't fill up with copies. If you delete the file in Drive,
   the next update makes a new one.
+- Files are named after the chat. **Unlink** (next to *Open in Google*) detaches a
+  file from the chat without deleting it from Drive; the next **Create** makes a new one.
 - Uses Google's `drive.file` permission: the app can only see files it created.
   Accounts connected before this feature need to **reconnect Google** once.
 

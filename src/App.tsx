@@ -31,7 +31,7 @@ function AppContent() {
   const [places, setPlaces] = useState<Place[]>([]);
   const clearLocationsRef = useRef<() => void>(() => {});
   const docs = useThreadDocuments(activeThreadId);
-  const { upsert: upsertDocument, generate: generateDocument } = docs;
+  const { upsert: upsertDocument, generate: generateDocument, unlink: unlinkDocument } = docs;
   // The right panel's tab, per thread: a newly opened thread starts on the map.
   const [panel, setPanel] = useState<{ threadId: number | null; view: PanelView }>({ threadId: null, view: "map" });
   const panelView: PanelView = panel.threadId === activeThreadId ? panel.view : "map";
@@ -45,6 +45,12 @@ function AppContent() {
       if (!(await generateDocument(kind))) showPanel("map");
     },
     [showPanel, generateDocument]
+  );
+  const handleUnlink = useCallback(
+    async (kind: DocKind) => {
+      if (await unlinkDocument(kind)) showPanel("map");
+    },
+    [unlinkDocument, showPanel]
   );
   const handleChatDocument = useCallback(
     (doc: TripDocument) => {
@@ -218,6 +224,7 @@ function AppContent() {
             generating={docs.generating}
             problem={docs.problem}
             onDismissProblem={docs.clearProblem}
+            onUnlink={handleUnlink}
             map={
               <MapPanel
                 places={places}

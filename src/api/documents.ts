@@ -33,3 +33,12 @@ export async function generateDocument(threadId: number, kind: DocKind): Promise
   }
   return body.document;
 }
+
+/** Unlink the chat's Doc or Sheet. The file stays in the user's Google Drive. */
+export async function unlinkDocument(threadId: number, kind: DocKind): Promise<void> {
+  const res = await fetch(`${API_BASE}/threads/${threadId}/documents/${kind}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new DocsError("Couldn't unlink the file. Try again.");
+}
