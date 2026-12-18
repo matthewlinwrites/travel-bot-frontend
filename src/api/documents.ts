@@ -48,7 +48,7 @@ export async function linkFile(
   threadId: number,
   url: string,
   title: string
-): Promise<{ link: LinkedFile; links: LinkedFile[] }> {
+): Promise<{ link: LinkedFile; links: LinkedFile[]; documents: TripDocument[] }> {
   const res = await fetch(`${API_BASE}/threads/${threadId}/links`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },

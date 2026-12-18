@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { Chat } from "./components/Chat";
 import { Sidebar } from "./components/Sidebar";
 import { MapPanel } from "./components/MapPanel";
@@ -6,7 +6,7 @@ import { DocumentButtons } from "./components/DocumentButtons";
 import { RightPanel } from "./components/RightPanel";
 import { LinkFileButton } from "./components/LinkFileButton";
 import { useThreadDocuments } from "./hooks/useThreadDocuments";
-import { linkView, type DocKind, type PanelView, type TripDocument } from "./types/documents";
+import { linkView, type DocKind, type LinkedFile, type PanelView, type TripDocument } from "./types/documents";
 import { LoginPage } from "./components/LoginPage";
 import { RegisterPage } from "./components/RegisterPage";
 import { SettingsPage } from "./components/SettingsPage";
@@ -59,6 +59,12 @@ function AppContent() {
     },
     [unlinkDocument, showPanel]
   );
+  // The first linked file of each kind is the chat's source of truth for it.
+  const linkedByKind = useMemo(() => {
+    const out: Partial<Record<DocKind, LinkedFile>> = {};
+    for (const l of docs.links) out[l.kind] ??= l;
+    return out;
+  }, [docs.links]);
   const handleLink = useCallback(
     async (url: string, title: string) => {
       const link = await linkExistingFile(url, title);
@@ -231,6 +237,8 @@ function AppContent() {
                 <LinkFileButton disabled={activeThreadId === null} onLink={handleLink} />
                 <DocumentButtons
                   documents={docs.documents}
+                  linked={linkedByKind}
+                  onOpenLinked={(l) => showPanel(linkView(l.id))}
                   generating={docs.generating}
                   disabled={activeThreadId === null}
                   onGenerate={handleGenerate}

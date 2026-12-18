@@ -77,6 +77,10 @@ flowchart LR
   stays in Drive). The app never writes to linked files: its `drive.file` permission
   only covers files it created, and *Update* would overwrite your content. Linked
   files live in their own `linked_document` table.
+- **A linked file is the source of truth.** Once a Doc is linked, the chat won't
+  create or update its own Doc (the header shows **🔗 Linked Doc**, which opens it,
+  and asking in chat points you to it). Same for Sheets. Linking a Doc also unlinks a
+  Doc the app made for this chat (it stays in Drive). Unlink to go back.
 - Asking for a change ("move Hakone to the Tokyo days", "…in the doc") rewrites the
   plan with the change applied. Everyday verbs like *add* or *move* only count as
   calendar changes next to a time or date ("move dinner to 8pm"), or with words
