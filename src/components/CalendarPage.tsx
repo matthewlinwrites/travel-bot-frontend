@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { listCalendarEvents, type CalendarEvent } from "../api/google";
+import type { User } from "../types/chat";
+import { chipTitle, eventColor, formatRange, formatTime, titleOf } from "./calendarEvents";
 
 interface Props {
   onBack: () => void;
@@ -18,23 +20,6 @@ const HOUR_HEIGHT = 48; // keep in sync with .calendar-hours in index.css
 const GUTTER = 64;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
-
-// Google Calendar's event colors, by colorId. Events without one use the
-// calendar's color, so most of the grid is one calm color.
-const GOOGLE_COLORS: Record<string, string> = {
-  "1": "#7986cb", // Lavender
-  "2": "#33b679", // Sage
-  "3": "#8e24aa", // Grape
-  "4": "#e67c73", // Flamingo
-  "5": "#f6bf26", // Banana
-  "6": "#f4511e", // Tangerine
-  "7": "#039be5", // Peacock
-  "8": "#616161", // Graphite
-  "9": "#3f51b5", // Blueberry
-  "10": "#0b8043", // Basil
-  "11": "#d50000", // Tomato
-};
-const DEFAULT_COLOR = GOOGLE_COLORS["7"];
 
 // The user's timezone, shown in the grid corner ("GMT-8") and in event details.
 const USER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -97,21 +82,6 @@ function formatHour(hour: number): string {
   return `${hour - 12} PM`;
 }
 
-/** "9am", "9:30am": Google's compact style. */
-function formatTime(d: Date): string {
-  const h = d.getHours() % 12 || 12;
-  const m = d.getMinutes();
-  const suffix = d.getHours() < 12 ? "am" : "pm";
-  return m ? `${h}:${String(m).padStart(2, "0")}${suffix}` : `${h}${suffix}`;
-}
-
-/** "9 – 10am", "11:30am – 1:30pm" */
-function formatRange(start: Date, end: Date): string {
-  const sameHalf = start.getHours() < 12 === end.getHours() < 12;
-  const s = formatTime(start);
-  return `${sameHalf ? s.replace(/am|pm/, "") : s} – ${formatTime(end)}`;
-}
-
 function formatTitle(view: View, anchor: Date, days: Date[]): string {
   if (view === "day") {
     return anchor.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
@@ -129,14 +99,6 @@ function formatTitle(view: View, anchor: Date, days: Date[]): string {
     return `${short(first)} – ${short(last)} ${first.getFullYear()}`;
   }
   return first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-}
-
-function titleOf(event: CalendarEvent): string {
-  return event.summary?.trim() || "(No title)";
-}
-
-function eventColor(event: CalendarEvent): string {
-  return (event.colorId && GOOGLE_COLORS[event.colorId]) || DEFAULT_COLOR;
 }
 
 // ---------- layout ----------
@@ -508,6 +470,7 @@ export function CalendarPage({ onBack }: Props) {
           month={anchor.getMonth()}
           byDay={byDay}
           today={today}
+          user={user}
           onOpen={openEvent}
           onPickDay={openDay}
         />
@@ -518,6 +481,7 @@ export function CalendarPage({ onBack }: Props) {
           now={now}
           today={today}
           selectedId={selected?.event.id}
+          user={user}
           onOpen={openEvent}
           onPickDay={openDay}
           onScroll={() => selected && setSelected(null)}
@@ -639,6 +603,7 @@ function TimeGrid({
   now,
   today,
   selectedId,
+  user,
   onOpen,
   onPickDay,
   onScroll,
@@ -648,6 +613,7 @@ function TimeGrid({
   now: Date;
   today: Date;
   selectedId?: string;
+  user: User | null;
   onOpen: (e: CalendarEvent, el: HTMLElement) => void;
   onPickDay: (d: Date) => void;
   onScroll: () => void;
@@ -709,16 +675,20 @@ function TimeGrid({
             <div />
             {byDay.map((d, i) => (
               <div key={i} className="min-w-0 space-y-0.5 border-l border-gray-200 px-0.5 pb-1 dark:border-gray-700">
-                {d.allDay.map((event) => (
-                  <button
-                    key={event.id}
-                    onClick={(e) => onOpen(event, e.currentTarget)}
-                    className="block w-full truncate rounded px-2 py-0.5 text-left text-xs font-medium text-white hover:brightness-95"
-                    style={{ backgroundColor: eventColor(event) }}
-                  >
-                    {titleOf(event)}
-                  </button>
-                ))}
+                {d.allDay.map((event) => {
+                  const color = eventColor(event);
+                  return (
+                    <button
+                      key={event.id}
+                      onClick={(e) => onOpen(event, e.currentTarget)}
+                      title={titleOf(event)}
+                      className="block w-full truncate rounded px-2 py-0.5 text-left text-xs font-medium hover:brightness-95"
+                      style={{ backgroundColor: color.bg, color: color.fg }}
+                    >
+                      {chipTitle(event, user)}
+                    </button>
+                  );
+                })}
               </div>
             ))}
           </>
@@ -742,41 +712,16 @@ function TimeGrid({
 
           {days.map((day, dayIndex) => (
             <div key={day.getTime()} className="calendar-hours relative border-l border-gray-200 dark:border-gray-700">
-              {placed[dayIndex].map((p) => {
-                const boxHeight = Math.max(p.height - 2, 16);
-                const short = p.height < 40;
-                const title = titleOf(p.event);
-                return (
-                  <button
-                    key={p.event.id}
-                    onClick={(e) => onOpen(p.event, e.currentTarget)}
-                    className={`absolute overflow-hidden rounded-md px-1.5 text-left text-xs leading-tight text-white ring-1 ring-white transition-shadow hover:z-10 hover:shadow-md dark:ring-gray-900 ${
-                      short ? "" : "py-1"
-                    } ${selectedId === p.event.id ? "z-10 shadow-lg" : ""}`}
-                    style={{
-                      top: p.top + 1,
-                      height: boxHeight,
-                      left: `calc(${(p.col / p.cols) * 100}% + 1px)`,
-                      width: `calc(${100 / p.cols}% - ${single ? 12 : 6}px)`,
-                      backgroundColor: eventColor(p.event),
-                    }}
-                  >
-                    {short ? (
-                      <div className="truncate" style={{ lineHeight: `${boxHeight}px` }}>
-                        <span className="font-medium">{title}</span>, {formatTime(p.start)}
-                      </div>
-                    ) : (
-                      <>
-                        <div className={`${p.height >= 60 ? "line-clamp-2" : "truncate"} font-medium`}>{title}</div>
-                        <div className="truncate opacity-90">{formatRange(p.start, p.end)}</div>
-                        {p.height >= 72 && p.event.location && (
-                          <div className="truncate opacity-80">{p.event.location}</div>
-                        )}
-                      </>
-                    )}
-                  </button>
-                );
-              })}
+              {placed[dayIndex].map((p) => (
+                <TimedChip
+                  key={p.event.id}
+                  placed={p}
+                  user={user}
+                  selected={selectedId === p.event.id}
+                  narrow={single}
+                  onOpen={onOpen}
+                />
+              ))}
 
               {isSameDay(day, today) && (
                 <div className="pointer-events-none absolute left-0 right-0 z-20" style={{ top: nowTop }}>
@@ -792,6 +737,78 @@ function TimeGrid({
   );
 }
 
+const CHIP_LINE = 15; // text-xs, leading-tight
+const CHIP_PAD_Y = 4;
+
+const clampLines = (lines: number) =>
+  ({
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: lines,
+    overflow: "hidden",
+  }) as const;
+
+/**
+ * A timed event in the day/week grid. The title gets the room first: it wraps
+ * to as many lines as the box holds, and the time gets its own line only when
+ * a line is left over. Too short for two lines: title, then time, on one line.
+ */
+function TimedChip({
+  placed: p,
+  user,
+  selected,
+  narrow,
+  onOpen,
+}: {
+  placed: PlacedEvent;
+  user: User | null;
+  selected: boolean;
+  narrow: boolean;
+  onOpen: (e: CalendarEvent, el: HTMLElement) => void;
+}) {
+  const boxHeight = Math.max(p.height - 2, 16);
+  const lines = Math.floor((boxHeight - 2 * CHIP_PAD_Y) / CHIP_LINE);
+  const oneLine = lines < 2;
+  const showLocation = !!p.event.location && lines >= 5;
+  const titleLines = Math.max(1, lines - 1 - (showLocation ? 1 : 0));
+  const title = chipTitle(p.event, user);
+  const range = formatRange(p.start, p.end);
+  const color = eventColor(p.event);
+
+  return (
+    <button
+      onClick={(e) => onOpen(p.event, e.currentTarget)}
+      title={`${titleOf(p.event)}\n${range}${p.event.location ? `\n${p.event.location}` : ""}`}
+      className={`absolute overflow-hidden rounded-md px-1.5 text-left text-xs leading-tight ring-1 ring-white transition-shadow hover:z-10 hover:shadow-md dark:ring-gray-900 ${
+        oneLine ? "flex items-center gap-1" : "py-1"
+      } ${selected ? "z-10 shadow-lg" : ""}`}
+      style={{
+        top: p.top + 1,
+        height: boxHeight,
+        left: `calc(${(p.col / p.cols) * 100}% + 1px)`,
+        width: `calc(${100 / p.cols}% - ${narrow ? 12 : 6}px)`,
+        backgroundColor: color.bg,
+        color: color.fg,
+      }}
+    >
+      {oneLine ? (
+        <>
+          <span className="min-w-0 truncate font-medium">{title}</span>
+          <span className="min-w-0 shrink-[100] truncate text-[11px] opacity-90">{formatTime(p.start)}</span>
+        </>
+      ) : (
+        <>
+          <div className="font-medium [overflow-wrap:anywhere]" style={clampLines(titleLines)}>
+            {title}
+          </div>
+          <div className="truncate text-[11px] opacity-90">{range}</div>
+          {showLocation && <div className="truncate text-[11px] opacity-80">{p.event.location}</div>}
+        </>
+      )}
+    </button>
+  );
+}
+
 // ---------- month ----------
 
 const CHIP_HEIGHT = 22;
@@ -802,6 +819,7 @@ function MonthGrid({
   month,
   byDay,
   today,
+  user,
   onOpen,
   onPickDay,
 }: {
@@ -809,6 +827,7 @@ function MonthGrid({
   month: number;
   byDay: DayEvents[];
   today: Date;
+  user: User | null;
   onOpen: (e: CalendarEvent, el: HTMLElement) => void;
   onPickDay: (d: Date) => void;
 }) {
@@ -874,31 +893,40 @@ function MonthGrid({
                 </button>
               </div>
               <div className="space-y-px px-1">
-                {shown.map((event) =>
-                  isAllDay(event) ? (
+                {shown.map((event) => {
+                  const color = eventColor(event);
+                  return isAllDay(event) ? (
                     <button
                       key={event.id}
                       onClick={(e) => onOpen(event, e.currentTarget)}
-                      className="block w-full truncate rounded px-2 text-left text-xs font-medium text-white hover:brightness-95"
-                      style={{ backgroundColor: eventColor(event), height: CHIP_HEIGHT - 1, lineHeight: `${CHIP_HEIGHT - 1}px` }}
+                      title={titleOf(event)}
+                      className="block w-full truncate rounded px-2 text-left text-xs font-medium hover:brightness-95"
+                      style={{
+                        backgroundColor: color.bg,
+                        color: color.fg,
+                        height: CHIP_HEIGHT - 1,
+                        lineHeight: `${CHIP_HEIGHT - 1}px`,
+                      }}
                     >
-                      {titleOf(event)}
+                      {chipTitle(event, user)}
                     </button>
                   ) : (
                     <button
                       key={event.id}
                       onClick={(e) => onOpen(event, e.currentTarget)}
-                      className="flex w-full items-center gap-1.5 rounded px-1.5 text-left text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                      title={`${titleOf(event)} · ${formatRange(new Date(event.start.dateTime!), new Date(event.end.dateTime!))}`}
+                      className="flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-left text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
                       style={{ height: CHIP_HEIGHT - 1 }}
                     >
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
-                      <span className="shrink-0 text-gray-500 dark:text-gray-400">
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color.bg }} />
+                      {/* Title first: it keeps its room, the time gives way. */}
+                      <span className="min-w-0 truncate font-medium">{chipTitle(event, user)}</span>
+                      <span className="min-w-0 shrink-[100] truncate text-gray-500 dark:text-gray-400">
                         {formatTime(new Date(event.start.dateTime!))}
                       </span>
-                      <span className="truncate font-medium">{titleOf(event)}</span>
                     </button>
-                  )
-                )}
+                  );
+                })}
                 {overflow && (
                   <button
                     onClick={() => onPickDay(day)}
@@ -959,7 +987,7 @@ function EventPopover({ selected, onClose }: { selected: Selected; onClose: () =
           </button>
         </div>
         <div className="flex gap-4">
-          <div className="mt-2 h-4 w-4 shrink-0 rounded" style={{ backgroundColor: eventColor(event) }} />
+          <div className="mt-2 h-4 w-4 shrink-0 rounded" style={{ backgroundColor: eventColor(event).bg }} />
           <div className="min-w-0 flex-1 space-y-3">
             <div>
               <div className="break-words text-[22px] leading-snug text-gray-900 dark:text-white">{titleOf(event)}</div>
