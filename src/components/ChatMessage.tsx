@@ -1,4 +1,5 @@
 import type { ChatMessage as ChatMessageType } from "../types/chat";
+import { Markdown } from "./Markdown";
 
 interface Props {
   message: ChatMessageType;
@@ -16,7 +17,11 @@ export function ChatMessage({ message }: Props) {
             : "bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100"
         }`}
       >
-        <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+        {isUser ? (
+          <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+        ) : (
+          <Markdown content={message.content} />
+        )}
       </div>
     </div>
   );
