@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Passport, PassportStatus } from "../types/passport";
+import type { Passport, PassportStatus, VisitInput } from "../types/passport";
 
 export interface PassportContextValue {
   passport: Passport | null;
@@ -13,6 +13,9 @@ export interface PassportContextValue {
     extra?: { visited_on?: string | null; note?: string }
   ) => Promise<void>;
   pending: Set<string>;
+  /** Log a new visit (visitId null) or edit one. Throws so forms can show why. */
+  saveVisit: (placeId: string, visitId: number | null, visit: VisitInput) => Promise<void>;
+  removeVisit: (visitId: number) => Promise<void>;
 }
 
 export const PassportContext = createContext<PassportContextValue | null>(null);

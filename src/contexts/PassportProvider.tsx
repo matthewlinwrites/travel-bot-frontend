@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { fetchPassport, removePassportPlace, savePassportPlace } from "../api/passport";
-import type { Passport, PassportStatus } from "../types/passport";
+import {
+  addVisit,
+  deleteVisit,
+  fetchPassport,
+  removePassportPlace,
+  savePassportPlace,
+  updateVisit,
+} from "../api/passport";
+import type { Passport, PassportStatus, VisitInput } from "../types/passport";
 import { PassportContext } from "./passportContext";
 
 /** Loads the passport once per login and keeps every screen in sync. */
@@ -54,9 +61,20 @@ export function PassportProvider({ userId, children }: { userId: number | null; 
     []
   );
 
+  // Errors are thrown to the form that asked, so it can show them in place.
+  const saveVisit = useCallback(
+    async (placeId: string, visitId: number | null, visit: VisitInput) => {
+      setPassport(visitId === null ? await addVisit(placeId, visit) : await updateVisit(visitId, visit));
+    },
+    []
+  );
+  const removeVisit = useCallback(async (visitId: number) => {
+    setPassport(await deleteVisit(visitId));
+  }, []);
+
   const value = useMemo(
-    () => ({ passport, error, statusOf, setStatus, pending }),
-    [passport, error, statusOf, setStatus, pending]
+    () => ({ passport, error, statusOf, setStatus, pending, saveVisit, removeVisit }),
+    [passport, error, statusOf, setStatus, pending, saveVisit, removeVisit]
   );
   return <PassportContext.Provider value={value}>{children}</PassportContext.Provider>;
 }

@@ -5,6 +5,7 @@ import { usePassport } from "../contexts/passportContext";
 import type { CountryStamp, PassportStatus, PlaceKind, PlaceSuggestion, SavedPlace } from "../types/passport";
 import { flagEmoji } from "../utils/flags";
 import { PassportButtons } from "./PassportButtons";
+import { PlaceVisits } from "./PlaceVisits";
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
@@ -47,10 +48,12 @@ export function PassportPage({ onBack }: { onBack: () => void }) {
       <div className="flex min-h-0 flex-1">
         <div className="w-[55%] min-w-0 overflow-y-auto p-6">
           {/* Stats */}
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <Stat label="Countries" value={summary?.countries_been} />
             <Stat label="Cities" value={summary?.cities_been} />
             <Stat label="Places" value={summary?.places_been} />
+            <Stat label="Visits" value={summary?.visits_count} />
+            <Stat label="Days traveled" value={summary?.days_traveled} />
             <Stat label="Want to go" value={summary?.want_count} accent />
           </div>
 
@@ -210,8 +213,46 @@ function AddPlace() {
   );
 }
 
+function PlaceRow({ place: p }: { place: SavedPlace }) {
+  const [open, setOpen] = useState(false);
+  const n = p.visits.length;
+  const legacyDate = n === 0 && p.visited_on;
+  return (
+    <li className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+      <div className="flex items-center gap-3 px-3 py-2">
+        <span className="text-lg" aria-hidden title={KIND_LABEL[p.kind]}>{KIND_ICON[p.kind]}</span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium text-gray-900 dark:text-white">{p.name}</div>
+          <div className="truncate text-xs text-gray-500 dark:text-gray-400">
+            {[
+              p.type_label || KIND_LABEL[p.kind],
+              p.kind === "place" ? p.city : "",
+              legacyDate ? `Visited ${legacyDate}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
+        <button
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+            n
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          }`}
+        >
+          {n ? `${n} ${n === 1 ? "visit" : "visits"}` : "Log a visit"}
+          <span aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
+        </button>
+        <PassportButtons placeId={p.place_id} size="sm" />
+      </div>
+      {open && <PlaceVisits place={p} />}
+    </li>
+  );
+}
+
 function PlaceList({ places, status }: { places: SavedPlace[]; status: PassportStatus }) {
-  const { setStatus } = usePassport();
 
   // Group by country, countries alphabetically; places keep most-recent-first.
   const groups = useMemo(() => {
@@ -243,29 +284,7 @@ function PlaceList({ places, status }: { places: SavedPlace[]; status: PassportS
           </h3>
           <ul className="space-y-2">
             {g.items.map((p) => (
-              <li
-                key={p.place_id}
-                className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
-              >
-                <span className="text-lg" aria-hidden title={KIND_LABEL[p.kind]}>{KIND_ICON[p.kind]}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium text-gray-900 dark:text-white">{p.name}</div>
-                  <div className="truncate text-xs text-gray-500 dark:text-gray-400">
-                    {[p.type_label || KIND_LABEL[p.kind], p.kind === "place" ? p.city : ""].filter(Boolean).join(" · ")}
-                  </div>
-                </div>
-                {status === "been" && (
-                  <input
-                    type="date"
-                    aria-label={`When you visited ${p.name}`}
-                    title="When you visited"
-                    value={p.visited_on ?? ""}
-                    onChange={(e) => setStatus(p.place_id, "been", { visited_on: e.target.value || null })}
-                    className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-                  />
-                )}
-                <PassportButtons placeId={p.place_id} size="sm" />
-              </li>
+              <PlaceRow key={p.place_id} place={p} />
             ))}
           </ul>
         </div>
