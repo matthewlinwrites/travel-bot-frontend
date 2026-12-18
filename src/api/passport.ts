@@ -1,6 +1,6 @@
 import { API_BASE } from "./config";
 import { authHeaders } from "./auth";
-import type { Passport, PassportStatus, PlaceSuggestion } from "../types/passport";
+import type { Passport, PassportStatus, PlaceSuggestion, VisitInput } from "../types/passport";
 
 async function ok<T>(res: Response, what: string): Promise<T> {
   if (!res.ok) {
@@ -40,4 +40,43 @@ export async function searchPassportPlaces(q: string): Promise<PlaceSuggestion[]
     headers: authHeaders(),
   });
   return ok(res, "search places");
+}
+
+/** Log a visit to a place (adds the place as "been" if needed). */
+export async function addVisit(placeId: string, visit: VisitInput): Promise<Passport> {
+  const res = await fetch(`${API_BASE}/passport/places/${encodeURIComponent(placeId)}/visits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(visit),
+  });
+  return ok(res, "save visit");
+}
+
+export async function updateVisit(visitId: number, visit: VisitInput): Promise<Passport> {
+  const res = await fetch(`${API_BASE}/passport/visits/${visitId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(visit),
+  });
+  return ok(res, "save visit");
+}
+
+/** Delete a country stamp ("been") or "Dreaming of" country ("want"). */
+export async function removePassportCountry(
+  countryCode: string,
+  status: PassportStatus
+): Promise<Passport> {
+  const res = await fetch(
+    `${API_BASE}/passport/countries/${encodeURIComponent(countryCode)}?status=${status}`,
+    { method: "DELETE", headers: authHeaders() }
+  );
+  return ok(res, "remove country");
+}
+
+export async function deleteVisit(visitId: number): Promise<Passport> {
+  const res = await fetch(`${API_BASE}/passport/visits/${visitId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return ok(res, "delete visit");
 }

@@ -5,6 +5,7 @@ import { usePassport } from "../contexts/passportContext";
 import type { CountryStamp, PassportStatus, PlaceKind, PlaceSuggestion, SavedPlace } from "../types/passport";
 import { flagEmoji } from "../utils/flags";
 import { PassportButtons } from "./PassportButtons";
+import { PlaceVisits } from "./PlaceVisits";
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
@@ -47,10 +48,12 @@ export function PassportPage({ onBack }: { onBack: () => void }) {
       <div className="flex min-h-0 flex-1">
         <div className="w-[55%] min-w-0 overflow-y-auto p-6">
           {/* Stats */}
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <Stat label="Countries" value={summary?.countries_been} />
             <Stat label="Cities" value={summary?.cities_been} />
             <Stat label="Places" value={summary?.places_been} />
+            <Stat label="Visits" value={summary?.visits_count} />
+            <Stat label="Days traveled" value={summary?.days_traveled} />
             <Stat label="Want to go" value={summary?.want_count} accent />
           </div>
 
@@ -64,7 +67,7 @@ export function PassportPage({ onBack }: { onBack: () => void }) {
             {summary && summary.stamps.length > 0 ? (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
                 {summary.stamps.map((c) => (
-                  <Stamp key={c.code} country={c} />
+                  <Stamp key={c.code} country={c} places={places} />
                 ))}
               </div>
             ) : (
@@ -75,10 +78,12 @@ export function PassportPage({ onBack }: { onBack: () => void }) {
               </p>
             )}
             {summary && summary.wishlist_countries.length > 0 && (
-              <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
-                <span className="font-medium">Dreaming of: </span>
-                {summary.wishlist_countries.map((c) => `${flagEmoji(c.code)} ${c.name}`).join("  ·  ")}
-              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                <span className="font-medium">Dreaming of:</span>
+                {summary.wishlist_countries.map((c) => (
+                  <DreamChip key={c.code} country={c} />
+                ))}
+              </div>
             )}
           </section>
 
@@ -124,19 +129,80 @@ function Stat({ label, value, accent }: { label: string; value: number | undefin
   );
 }
 
-function Stamp({ country }: { country: CountryStamp }) {
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** Small × shown on hover/focus over a stamp or chip. */
+function RemoveButton({ label, onClick, className = "" }: { label: string; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`flex h-5 w-5 items-center justify-center rounded-full text-xs leading-none text-gray-500 hover:bg-red-100 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400 dark:text-gray-400 dark:hover:bg-red-950 dark:hover:text-red-400 ${className}`}
+    >
+      ✕
+    </button>
+  );
+}
+
+function Stamp({ country, places }: { country: CountryStamp; places: SavedPlace[] }) {
+  const { removeCountry } = usePassport();
   const year = country.first_visited?.slice(0, 4);
+
+  const remove = () => {
+    // Say exactly what goes: the stamp is made of these "been" places.
+    const been = places.filter((p) => p.status === "been" && p.country_code === country.code);
+    const visits = been.reduce((n, p) => n + p.visits.length, 0);
+    const names = been.slice(0, 5).map((p) => `• ${p.name}`).join("\n");
+    const more = been.length > 5 ? `\n• …and ${been.length - 5} more` : "";
+    const visitNote = visits ? `\n\nThis also deletes ${plural(visits, "logged visit")} and their itinerary links.` : "";
+    if (
+      window.confirm(
+        `Remove the ${country.name} stamp?\n\nThis removes ${plural(been.length, "place")} you've been:\n${names}${more}${visitNote}`
+      )
+    ) {
+      removeCountry(country.code, "been");
+    }
+  };
+
   return (
     <div
-      className="flex flex-col items-center rounded-2xl border-2 border-dashed border-emerald-600/60 px-2 py-3 text-center dark:border-emerald-400/50"
+      className="group relative flex flex-col items-center rounded-2xl border-2 border-dashed border-emerald-600/60 px-2 py-3 text-center dark:border-emerald-400/50"
       title={`${country.name}: ${country.been} saved ${country.been === 1 ? "place" : "places"}`}
     >
+      <RemoveButton
+        label={`Remove ${country.name} stamp`}
+        onClick={remove}
+        className="absolute right-1 top-1 opacity-0 group-hover:opacity-100 focus:opacity-100"
+      />
       <span className="text-3xl leading-none">{flagEmoji(country.code) || "🌍"}</span>
       <span className="mt-1 line-clamp-2 text-sm font-semibold text-gray-900 dark:text-white">{country.name}</span>
       <span className="text-[11px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
         {year ? `Since ${year}` : `${country.been} ${country.been === 1 ? "place" : "places"}`}
       </span>
     </div>
+  );
+}
+
+function DreamChip({ country }: { country: CountryStamp }) {
+  const { removeCountry } = usePassport();
+  const remove = () => {
+    if (
+      country.want <= 1 ||
+      window.confirm(`Remove ${country.name} from "Dreaming of"? This removes ${plural(country.want, "want-to-go place")} there.`)
+    ) {
+      removeCountry(country.code, "want");
+    }
+  };
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 py-0.5 pl-2.5 pr-1 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+      <span aria-hidden>{flagEmoji(country.code)}</span>
+      {country.name}
+      <RemoveButton label={`Remove ${country.name} from Dreaming of`} onClick={remove} />
+    </span>
   );
 }
 
@@ -210,8 +276,58 @@ function AddPlace() {
   );
 }
 
-function PlaceList({ places, status }: { places: SavedPlace[]; status: PassportStatus }) {
+function PlaceRow({ place: p }: { place: SavedPlace }) {
   const { setStatus } = usePassport();
+  const [open, setOpen] = useState(false);
+  const n = p.visits.length;
+  const legacyDate = n === 0 && p.visited_on;
+  return (
+    <li className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+      <div className="flex items-center gap-3 px-3 py-2">
+        <span className="text-lg" aria-hidden title={KIND_LABEL[p.kind]}>{KIND_ICON[p.kind]}</span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium text-gray-900 dark:text-white">{p.name}</div>
+          <div className="truncate text-xs text-gray-500 dark:text-gray-400">
+            {[
+              p.type_label || KIND_LABEL[p.kind],
+              p.kind === "place" ? p.city : "",
+              legacyDate ? `Visited ${legacyDate}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
+        <button
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+            n
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          }`}
+        >
+          {n ? `${n} ${n === 1 ? "visit" : "visits"}` : "Log a visit"}
+          <span aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
+        </button>
+        <PassportButtons placeId={p.place_id} size="sm" />
+        <RemoveButton
+          label={`Delete ${p.name} from your passport`}
+          onClick={() => {
+            if (
+              n === 0 ||
+              window.confirm(`Delete ${p.name}? This also deletes ${plural(n, "logged visit")} and their itinerary links.`)
+            ) {
+              setStatus(p.place_id, null);
+            }
+          }}
+        />
+      </div>
+      {open && <PlaceVisits place={p} />}
+    </li>
+  );
+}
+
+function PlaceList({ places, status }: { places: SavedPlace[]; status: PassportStatus }) {
 
   // Group by country, countries alphabetically; places keep most-recent-first.
   const groups = useMemo(() => {
@@ -243,29 +359,7 @@ function PlaceList({ places, status }: { places: SavedPlace[]; status: PassportS
           </h3>
           <ul className="space-y-2">
             {g.items.map((p) => (
-              <li
-                key={p.place_id}
-                className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
-              >
-                <span className="text-lg" aria-hidden title={KIND_LABEL[p.kind]}>{KIND_ICON[p.kind]}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium text-gray-900 dark:text-white">{p.name}</div>
-                  <div className="truncate text-xs text-gray-500 dark:text-gray-400">
-                    {[p.type_label || KIND_LABEL[p.kind], p.kind === "place" ? p.city : ""].filter(Boolean).join(" · ")}
-                  </div>
-                </div>
-                {status === "been" && (
-                  <input
-                    type="date"
-                    aria-label={`When you visited ${p.name}`}
-                    title="When you visited"
-                    value={p.visited_on ?? ""}
-                    onChange={(e) => setStatus(p.place_id, "been", { visited_on: e.target.value || null })}
-                    className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-                  />
-                )}
-                <PassportButtons placeId={p.place_id} size="sm" />
-              </li>
+              <PlaceRow key={p.place_id} place={p} />
             ))}
           </ul>
         </div>
