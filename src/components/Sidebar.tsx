@@ -94,8 +94,21 @@ export function Sidebar({
                 className="min-w-0 flex-1 rounded border border-blue-400 bg-white px-1 py-0.5 text-sm text-gray-900 outline-none dark:bg-gray-900 dark:text-white"
               />
             ) : (
-              <span className="truncate text-gray-800 dark:text-gray-200">
-                {thread.title}
+              <span className="flex min-w-0 items-center gap-2">
+                {thread.has_unread && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-blue-500"
+                    aria-label="New reminder"
+                    title="New reminder"
+                  />
+                )}
+                <span
+                  className={`truncate text-gray-800 dark:text-gray-200 ${
+                    thread.has_unread ? "font-semibold" : ""
+                  }`}
+                >
+                  {thread.title}
+                </span>
               </span>
             )}
 

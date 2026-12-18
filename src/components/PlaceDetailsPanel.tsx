@@ -62,13 +62,15 @@ export function PlaceDetailsPanel({ place, glyph, onClose }: Props) {
   const priceLevel = details?.price_level || place.price_level;
   const typeLabel = details?.type_label || place.type_label;
   const photo = details?.photos[0];
+  // Places clicked on the map arrive with only an id: the name comes with details.
+  const name = details?.name || place.name;
 
   return (
     <div className="absolute inset-y-3 right-3 z-20 flex w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900">
       {/* Photos */}
       <div className="relative h-40 shrink-0 bg-gray-100 dark:bg-gray-800">
         {photo ? (
-          <img src={photo.url} alt={place.name} className="h-full w-full object-cover" />
+          <img src={photo.url} alt={name} className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full items-center justify-center text-4xl">
             {details || error ? glyph : <span className="animate-pulse">{glyph}</span>}
@@ -91,7 +93,9 @@ export function PlaceDetailsPanel({ place, glyph, onClose }: Props) {
       <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm text-gray-800 dark:text-gray-100">
         {/* Header */}
         <div>
-          <h2 className="text-lg font-semibold leading-tight">{place.name}</h2>
+          <h2 className="text-lg font-semibold leading-tight">
+            {name || (error ? "Unknown place" : <span className="text-gray-400">Loading…</span>)}
+          </h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-600 dark:text-gray-300">
             {rating != null && (
               <>
@@ -187,7 +191,7 @@ export function PlaceDetailsPanel({ place, glyph, onClose }: Props) {
               <img
                 key={ph.url}
                 src={ph.url}
-                alt={ph.attribution ? `Photo by ${ph.attribution}` : place.name}
+                alt={ph.attribution ? `Photo by ${ph.attribution}` : name}
                 title={ph.attribution ? `Photo: ${ph.attribution}` : undefined}
                 className="h-16 w-24 shrink-0 rounded object-cover"
               />

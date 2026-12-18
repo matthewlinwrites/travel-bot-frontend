@@ -4,3 +4,28 @@ body {
   margin: 0;
   min-height: 100vh;
 }
+
+/* Calendar: faint hour lines drawn as a background, so the grid stays light. */
+.calendar-hours {
+  --hour-line: #e5e7eb;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 47px,
+    var(--hour-line) 47px,
+    var(--hour-line) 48px
+  );
+}
+@media (prefers-color-scheme: dark) {
+  .calendar-hours {
+    --hour-line: #374151;
+  }
+}
+
+.calendar-loading {
+  animation: calendar-loading 1s ease-in-out infinite;
+}
+@keyframes calendar-loading {
+  from { left: -33%; }
+  to { left: 100%; }
+}

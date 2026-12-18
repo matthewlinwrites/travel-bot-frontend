@@ -6,6 +6,7 @@ import type { Place } from "../types/chat";
 
 interface Props {
   threadId: number | null;
+  hasUnread?: boolean;
   onThreadUpdated: () => void;
   onPlacesChange?: (places: Place[]) => void;
   onClearLocationsRef?: (fn: () => void) => void;
@@ -13,6 +14,7 @@ interface Props {
 
 export function Chat({
   threadId,
+  hasUnread = false,
   onThreadUpdated,
   onPlacesChange,
   onClearLocationsRef,
@@ -20,6 +22,7 @@ export function Chat({
   const { messages, isStreaming, isLoading, sendMessage, places, clearLocations } =
     useChat({
       threadId,
+      hasUnread,
       onThreadUpdated,
     });
   const messagesEndRef = useRef<HTMLDivElement>(null);

@@ -35,6 +35,14 @@ export async function fetchMessages(threadId: number): Promise<ChatMessage[]> {
   return res.json();
 }
 
+export async function markThreadRead(threadId: number): Promise<void> {
+  const res = await fetch(`${BASE}/threads/${threadId}/read`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to mark thread read");
+}
+
 export async function updateThreadTitle(
   id: number,
   title: string

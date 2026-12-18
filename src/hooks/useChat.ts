@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import type { ChatMessage, Place } from "../types/chat";
 import { authHeaders } from "../api/auth";
 import {
@@ -6,6 +6,7 @@ import {
   fetchMessages,
   fetchPlaces,
   generateThreadTitle,
+  markThreadRead,
 } from "../api/threads";
 import { API_BASE } from "../api/config";
 
@@ -13,14 +14,37 @@ const API_URL = `${API_BASE}/chat`;
 
 interface UseChatOptions {
   threadId: number | null;
+  /** The thread has a reminder the user hasn't seen (from the sidebar poll). */
+  hasUnread?: boolean;
   onThreadUpdated?: () => void;
 }
 
-export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
+export function useChat({ threadId, hasUnread = false, onThreadUpdated }: UseChatOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [places, setPlaces] = useState<Place[]>([]);
+  const onThreadUpdatedRef = useRef(onThreadUpdated);
+  useEffect(() => {
+    onThreadUpdatedRef.current = onThreadUpdated;
+  }, [onThreadUpdated]);
+
+  // A reminder arrived in this thread: show it, then clear the unread dot.
+  // Waits while a reply is streaming so it doesn't overwrite it.
+  useEffect(() => {
+    if (!hasUnread || threadId === null || isStreaming) return;
+    let cancelled = false;
+    fetchMessages(threadId)
+      .then((msgs) => {
+        if (cancelled) return;
+        setMessages(msgs);
+        return markThreadRead(threadId).then(() => onThreadUpdatedRef.current?.());
+      })
+      .catch((err) => console.error("Failed to load reminder:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [hasUnread, threadId, isStreaming]);
 
   // Load persisted messages when threadId changes
   useEffect(() => {

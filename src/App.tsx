@@ -49,6 +49,20 @@ function AppContent() {
     }
   }, [refreshUser]);
 
+  // Check for reminders the backend posted: every minute, and on returning to the tab
+  useEffect(() => {
+    if (!user) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") loadThreads();
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user, loadThreads]);
+
   // Load threads when user logs in
   useEffect(() => {
     if (user) {
@@ -146,6 +160,7 @@ function AppContent() {
           <Chat
             key={activeThreadId}
             threadId={activeThreadId}
+            hasUnread={threads.find((t) => t.id === activeThreadId)?.has_unread ?? false}
             onThreadUpdated={loadThreads}
             onPlacesChange={setPlaces}
             onClearLocationsRef={(fn) => { clearLocationsRef.current = fn; }}

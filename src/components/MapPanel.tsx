@@ -5,6 +5,7 @@ import {
   AdvancedMarker,
   Pin,
   useMap,
+  type MapMouseEvent,
 } from "@vis.gl/react-google-maps";
 import type { Place, PlaceCategory } from "../types/chat";
 import { PlaceDetailsPanel } from "./PlaceDetailsPanel";
@@ -89,10 +90,54 @@ function PlaceMarkers({
   );
 }
 
+/** A place the user clicked on the map itself; details load from its id. */
+function exploredPlace(placeId: string, lat: number, lng: number): Place {
+  return {
+    place_id: placeId,
+    name: "",
+    address: "",
+    lat,
+    lng,
+    rating: null,
+    user_rating_count: null,
+    price_level: "",
+    maps_url: "",
+    type_label: "",
+    category: "other",
+    query: "",
+  };
+}
+
 export function MapPanel({ places, onClear }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A place clicked on the map that the chat didn't recommend.
+  const [explored, setExplored] = useState<Place | null>(null);
+  // Show the "click any place" hint until the first time it's used.
+  const [hintSeen, setHintSeen] = useState(() => localStorage.getItem("mapClickHintSeen") === "1");
   // Only show the card while its place is still on the map
-  const selected = places.find((p) => p.place_id === selectedId) ?? null;
+  const selected =
+    places.find((p) => p.place_id === selectedId) ??
+    (explored?.place_id === selectedId ? explored : null);
+
+  const handleMapClick = (e: MapMouseEvent) => {
+    const { placeId, latLng } = e.detail;
+    if (!placeId || !latLng) {
+      // Empty map: close the card and drop the explored pin.
+      setSelectedId(null);
+      setExplored(null);
+      return;
+    }
+    // A place icon on the map: show our card instead of Google's popup.
+    e.stop();
+    if (!hintSeen) {
+      localStorage.setItem("mapClickHintSeen", "1");
+      setHintSeen(true);
+    }
+    if (!places.some((p) => p.place_id === placeId)) {
+      setExplored(exploredPlace(placeId, latLng.lat, latLng.lng));
+    }
+    setSelectedId(placeId);
+  };
 
   if (!API_KEY) {
     return (
@@ -120,9 +165,19 @@ export function MapPanel({ places, onClear }: Props) {
           defaultZoom={2}
           mapId="travel-bot-map"
           className="h-full w-full"
-          onClick={() => setSelectedId(null)}
+          onClick={handleMapClick}
+          clickableIcons
         >
           <PlaceMarkers places={places} selectedId={selected?.place_id ?? null} onSelect={setSelectedId} />
+          {explored && !places.some((p) => p.place_id === explored.place_id) && (
+            <AdvancedMarker
+              position={{ lat: explored.lat, lng: explored.lng }}
+              onClick={() => setSelectedId(explored.place_id)}
+              zIndex={30}
+            >
+              <Pin background="#6b7280" borderColor="#111827" glyph="📍" scale={1.3} />
+            </AdvancedMarker>
+          )}
         </Map>
 
         {selected && (
@@ -130,8 +185,17 @@ export function MapPanel({ places, onClear }: Props) {
             key={selected.place_id}
             place={selected}
             glyph={categoryStyle(selected.category).glyph}
-            onClose={() => setSelectedId(null)}
+            onClose={() => {
+              setSelectedId(null);
+              setExplored(null);
+            }}
           />
+        )}
+
+        {!selected && !hintSeen && (
+          <div className="pointer-events-none absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full bg-gray-900/75 px-3 py-1 text-xs text-white">
+            Tip: click any place on the map to see its details
+          </div>
         )}
 
         {places.length > 0 && onClear && (

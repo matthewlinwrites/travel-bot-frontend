@@ -23,10 +23,14 @@ export async function disconnectGoogle(): Promise<void> {
 export interface CalendarEvent {
   id: string;
   summary: string;
-  start: { dateTime?: string; date?: string };
-  end: { dateTime?: string; date?: string };
+  start: { dateTime?: string; date?: string; timeZone?: string };
+  end: { dateTime?: string; date?: string; timeZone?: string };
   description?: string;
   location?: string;
+  /** Google's event color, "1"–"11"; absent means the calendar's own color. */
+  colorId?: string;
+  /** Link to the event in Google Calendar. */
+  htmlLink?: string;
 }
 
 export interface CreateEventParams {

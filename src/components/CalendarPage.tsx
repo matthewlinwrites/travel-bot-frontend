@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { listCalendarEvents, type CalendarEvent } from "../api/google";
 
@@ -6,33 +6,59 @@ interface Props {
   onBack: () => void;
 }
 
-const HOUR_HEIGHT = 60;
-const HOURS = Array.from({ length: 24 }, (_, i) => i);
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const EVENT_COLORS = [
-  "bg-blue-500",
-  "bg-green-500",
-  "bg-purple-500",
-  "bg-pink-500",
-  "bg-yellow-500",
-  "bg-indigo-500",
-  "bg-teal-500",
+type View = "day" | "week" | "month";
+
+const VIEWS: { id: View; label: string; key: string }[] = [
+  { id: "day", label: "Day", key: "D" },
+  { id: "week", label: "Week", key: "W" },
+  { id: "month", label: "Month", key: "M" },
 ];
 
-function getMonday(d: Date): Date {
-  const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = date.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  date.setDate(date.getDate() + diff);
-  return date;
+const HOUR_HEIGHT = 48; // keep in sync with .calendar-hours in index.css
+const GUTTER = 64;
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+
+// Google Calendar's event colors, by colorId. Events without one use the
+// calendar's color, so most of the grid is one calm color.
+const GOOGLE_COLORS: Record<string, string> = {
+  "1": "#7986cb", // Lavender
+  "2": "#33b679", // Sage
+  "3": "#8e24aa", // Grape
+  "4": "#e67c73", // Flamingo
+  "5": "#f6bf26", // Banana
+  "6": "#f4511e", // Tangerine
+  "7": "#039be5", // Peacock
+  "8": "#616161", // Graphite
+  "9": "#3f51b5", // Blueberry
+  "10": "#0b8043", // Basil
+  "11": "#d50000", // Tomato
+};
+const DEFAULT_COLOR = GOOGLE_COLORS["7"];
+
+// The user's timezone, shown in the grid corner ("GMT-8") and in event details.
+const USER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const USER_TZ_OFFSET =
+  new Intl.DateTimeFormat(undefined, { timeZoneName: "shortOffset" })
+    .formatToParts(new Date())
+    .find((p) => p.type === "timeZoneName")?.value ?? "";
+
+// ---------- dates ----------
+
+function startOfDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-function getWeekDays(weekStart: Date): Date[] {
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(weekStart);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
+function addDays(d: Date, n: number): Date {
+  const r = new Date(d);
+  r.setDate(r.getDate() + n);
+  return r;
+}
+
+/** Weeks start on Sunday, as in Google Calendar's US default. */
+function startOfWeek(d: Date): Date {
+  const date = startOfDay(d);
+  return addDays(date, -date.getDay());
 }
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -43,35 +69,25 @@ function isSameDay(a: Date, b: Date): boolean {
   );
 }
 
+/** The month's grid: Sunday before the 1st, 5 or 6 whole weeks. */
+function monthGrid(anchor: Date): { start: Date; days: number } {
+  const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  const daysInMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+  return { start: startOfWeek(first), days: Math.ceil((first.getDay() + daysInMonth) / 7) * 7 };
+}
+
+function getRange(view: View, anchor: Date): { start: Date; days: number } {
+  if (view === "day") return { start: startOfDay(anchor), days: 1 };
+  if (view === "week") return { start: startOfWeek(anchor), days: 7 };
+  return monthGrid(anchor);
+}
+
 function isAllDay(event: CalendarEvent): boolean {
   return !event.start.dateTime && !!event.start.date;
 }
 
-function getEventPosition(event: CalendarEvent): { top: number; height: number } {
-  const start = new Date(event.start.dateTime!);
-  const end = new Date(event.end.dateTime!);
-  const startMinutes = start.getHours() * 60 + start.getMinutes();
-  const endMinutes = end.getHours() * 60 + end.getMinutes();
-  const duration = Math.max(endMinutes - startMinutes, 15);
-  return {
-    top: (startMinutes / 60) * HOUR_HEIGHT,
-    height: (duration / 60) * HOUR_HEIGHT,
-  };
-}
-
-function assignEventToDay(event: CalendarEvent, days: Date[]): number[] {
-  if (isAllDay(event)) {
-    const eventDate = new Date(event.start.date + "T00:00:00");
-    return days.reduce<number[]>((acc, day, i) => {
-      if (isSameDay(day, eventDate)) acc.push(i);
-      return acc;
-    }, []);
-  }
-  const start = new Date(event.start.dateTime!);
-  return days.reduce<number[]>((acc, day, i) => {
-    if (isSameDay(day, start)) acc.push(i);
-    return acc;
-  }, []);
+function minutesOfDay(d: Date): number {
+  return d.getHours() * 60 + d.getMinutes();
 }
 
 function formatHour(hour: number): string {
@@ -81,324 +97,894 @@ function formatHour(hour: number): string {
   return `${hour - 12} PM`;
 }
 
-function formatEventTime(dateTime: string): string {
-  const d = new Date(dateTime);
-  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+/** "9am", "9:30am": Google's compact style. */
+function formatTime(d: Date): string {
+  const h = d.getHours() % 12 || 12;
+  const m = d.getMinutes();
+  const suffix = d.getHours() < 12 ? "am" : "pm";
+  return m ? `${h}:${String(m).padStart(2, "0")}${suffix}` : `${h}${suffix}`;
 }
 
-function formatWeekRange(days: Date[]): string {
+/** "9 – 10am", "11:30am – 1:30pm" */
+function formatRange(start: Date, end: Date): string {
+  const sameHalf = start.getHours() < 12 === end.getHours() < 12;
+  const s = formatTime(start);
+  return `${sameHalf ? s.replace(/am|pm/, "") : s} – ${formatTime(end)}`;
+}
+
+function formatTitle(view: View, anchor: Date, days: Date[]): string {
+  if (view === "day") {
+    return anchor.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+  }
+  if (view === "month") {
+    return anchor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  }
   const first = days[0];
-  const last = days[6];
-  const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  const last = days[days.length - 1];
+  const short = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
   if (first.getFullYear() !== last.getFullYear()) {
-    return `${first.toLocaleDateString(undefined, { ...opts, year: "numeric" })} – ${last.toLocaleDateString(undefined, { ...opts, year: "numeric" })}`;
+    return `${short(first)} ${first.getFullYear()} – ${short(last)} ${last.getFullYear()}`;
   }
   if (first.getMonth() !== last.getMonth()) {
-    return `${first.toLocaleDateString(undefined, opts)} – ${last.toLocaleDateString(undefined, opts)}, ${first.getFullYear()}`;
+    return `${short(first)} – ${short(last)} ${first.getFullYear()}`;
   }
-  return `${first.toLocaleDateString(undefined, { month: "short" })} ${first.getDate()} – ${last.getDate()}, ${first.getFullYear()}`;
+  return first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
+function titleOf(event: CalendarEvent): string {
+  return event.summary?.trim() || "(No title)";
+}
+
+function eventColor(event: CalendarEvent): string {
+  return (event.colorId && GOOGLE_COLORS[event.colorId]) || DEFAULT_COLOR;
+}
+
+// ---------- layout ----------
+
+interface PlacedEvent {
+  event: CalendarEvent;
+  start: Date;
+  end: Date;
+  startMin: number;
+  endMin: number;
+  top: number;
+  height: number;
+  col: number;
+  cols: number;
+}
+
+/** Side-by-side columns for overlapping events, like Google's week view. */
+function layoutDay(events: CalendarEvent[]): PlacedEvent[] {
+  const items: PlacedEvent[] = events
+    .map((event) => {
+      const start = new Date(event.start.dateTime!);
+      const end = new Date(event.end.dateTime!);
+      const startMin = minutesOfDay(start);
+      // Events that run past midnight stop at the bottom of the day.
+      const endMin = isSameDay(start, end) ? minutesOfDay(end) : 24 * 60;
+      const duration = Math.max(endMin - startMin, 15);
+      return {
+        event,
+        start,
+        end,
+        startMin,
+        endMin: startMin + duration,
+        top: (startMin / 60) * HOUR_HEIGHT,
+        height: (duration / 60) * HOUR_HEIGHT,
+        col: 0,
+        cols: 1,
+      };
+    })
+    .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+
+  let cluster: PlacedEvent[] = [];
+  let clusterEnd = -1;
+  let colEnds: number[] = [];
+  const flush = () => {
+    cluster.forEach((it) => (it.cols = colEnds.length));
+    cluster = [];
+    colEnds = [];
+  };
+  for (const it of items) {
+    if (it.startMin >= clusterEnd) flush();
+    let col = colEnds.findIndex((end) => end <= it.startMin);
+    if (col === -1) {
+      col = colEnds.length;
+      colEnds.push(it.endMin);
+    } else {
+      colEnds[col] = it.endMin;
+    }
+    it.col = col;
+    cluster.push(it);
+    clusterEnd = Math.max(clusterEnd, it.endMin);
+  }
+  flush();
+  return items;
+}
+
+interface DayEvents {
+  allDay: CalendarEvent[];
+  timed: CalendarEvent[];
+}
+
+function groupByDay(events: CalendarEvent[], days: Date[]): DayEvents[] {
+  const byDay: DayEvents[] = days.map(() => ({ allDay: [], timed: [] }));
+  for (const event of events) {
+    if (isAllDay(event)) {
+      // All-day events cover start.date up to, not including, end.date.
+      const s = new Date(event.start.date + "T00:00:00");
+      const e = new Date((event.end.date ?? event.start.date) + "T00:00:00");
+      days.forEach((day, i) => {
+        if (isSameDay(day, s) || (day > s && day < e)) byDay[i].allDay.push(event);
+      });
+    } else {
+      const start = new Date(event.start.dateTime!);
+      const i = days.findIndex((d) => isSameDay(d, start));
+      if (i !== -1) byDay[i].timed.push(event);
+    }
+  }
+  for (const d of byDay) {
+    d.timed.sort((a, b) => a.start.dateTime!.localeCompare(b.start.dateTime!));
+  }
+  return byDay;
+}
+
+// ---------- small pieces ----------
+
+const Chevron = ({ dir, className = "h-5 w-5" }: { dir: "left" | "right"; className?: string }) => (
+  <svg viewBox="0 0 20 20" fill="currentColor" className={className}>
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d={
+        dir === "left"
+          ? "M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z"
+          : "M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z"
+      }
+    />
+  </svg>
+);
+
+const iconButton =
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-600 transition-colors hover:bg-gray-200/60 dark:text-gray-300 dark:hover:bg-gray-700";
+
+const pillButton =
+  "rounded-full border border-gray-400/70 px-5 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200/60 dark:border-gray-500 dark:text-gray-200 dark:hover:bg-gray-700";
+
+/** A date badge for the app icon: today's date, not anyone's logo. */
+function DateBadge({ date }: { date: Date }) {
+  return (
+    <div className="flex h-9 w-9 shrink-0 flex-col overflow-hidden rounded-lg border border-blue-200 bg-white shadow-sm dark:border-gray-600 dark:bg-gray-800">
+      <div className="h-2 bg-blue-600" />
+      <div className="flex flex-1 items-center justify-center text-sm font-semibold text-blue-700 dark:text-blue-300">
+        {date.getDate()}
+      </div>
+    </div>
+  );
+}
+
+function ViewMenu({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  const [open, setOpen] = useState(false);
+  const current = VIEWS.find((v) => v.id === view)!;
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className={`${pillButton} flex items-center gap-2 !pr-3`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        {current.label}
+        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+          <path d="M5 8l5 5 5-5H5z" />
+        </svg>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div
+            role="menu"
+            className="absolute right-0 z-40 mt-1 w-48 overflow-hidden rounded-md bg-white py-2 shadow-[0_4px_16px_rgba(0,0,0,0.2)] dark:bg-gray-800"
+          >
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                role="menuitem"
+                onClick={() => {
+                  onChange(v.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                  v.id === view ? "bg-gray-100 dark:bg-gray-700" : ""
+                }`}
+              >
+                <span>{v.label}</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">{v.key}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The sidebar's small month: pick any date to jump there. */
+function MiniMonth({
+  anchor,
+  view,
+  today,
+  onPick,
+}: {
+  anchor: Date;
+  view: View;
+  today: Date;
+  onPick: (d: Date) => void;
+}) {
+  const [month, setMonth] = useState(() => new Date(anchor.getFullYear(), anchor.getMonth(), 1));
+  // Follow the main view when it moves to another month.
+  const anchorMonthKey = anchor.getFullYear() * 12 + anchor.getMonth();
+  const [shownKey, setShownKey] = useState(anchorMonthKey);
+  if (shownKey !== anchorMonthKey) {
+    setShownKey(anchorMonthKey);
+    setMonth(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
+  }
+
+  const { start } = monthGrid(month);
+  const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  const range = getRange(view, anchor);
+  const rangeEnd = addDays(range.start, range.days);
+
+  return (
+    <div className="px-2">
+      <div className="mb-1 flex items-center justify-between pl-2">
+        <div className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          {month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+        </div>
+        <div className="flex">
+          <button
+            className={`${iconButton} !h-7 !w-7`}
+            aria-label="Previous month"
+            onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+          >
+            <Chevron dir="left" className="h-4 w-4" />
+          </button>
+          <button
+            className={`${iconButton} !h-7 !w-7`}
+            aria-label="Next month"
+            onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+          >
+            <Chevron dir="right" className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-7 text-center text-[10px] font-medium text-gray-500 dark:text-gray-400">
+        {WEEKDAY_LETTERS.map((l, i) => (
+          <div key={i} className="py-1">
+            {l}
+          </div>
+        ))}
+        {cells.map((d) => {
+          const isToday = isSameDay(d, today);
+          const inRange = view !== "month" && d >= range.start && d < rangeEnd;
+          const outside = d.getMonth() !== month.getMonth();
+          return (
+            <button
+              key={d.getTime()}
+              onClick={() => onPick(d)}
+              className={`mx-auto my-px flex h-7 w-7 items-center justify-center rounded-full text-[11px] transition-colors ${
+                isToday
+                  ? "bg-blue-600 font-medium text-white"
+                  : inRange
+                    ? "bg-blue-100 font-medium text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"
+                    : outside
+                      ? "text-gray-400 hover:bg-gray-200/60 dark:text-gray-500 dark:hover:bg-gray-700"
+                      : "text-gray-700 hover:bg-gray-200/60 dark:text-gray-200 dark:hover:bg-gray-700"
+              }`}
+            >
+              {d.getDate()}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------- page ----------
+
+interface Selected {
+  event: CalendarEvent;
+  rect: DOMRect;
 }
 
 export function CalendarPage({ onBack }: Props) {
   const { user } = useAuth();
+  const connected = !!user?.google_calendar_connected;
+
+  const [view, setView] = useState<View>(() => (window.innerWidth < 640 ? "day" : "week"));
+  const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
   const [now, setNow] = useState(new Date());
-  const gridRef = useRef<HTMLDivElement>(null);
-  const scrolledRef = useRef(false);
+  const [selected, setSelected] = useState<Selected | null>(null);
 
-  const days = getWeekDays(weekStart);
-  const today = new Date();
+  const range = getRange(view, anchor);
+  const rangeKey = range.start.getTime();
+  const days = useMemo(
+    () => Array.from({ length: range.days }, (_, i) => addDays(new Date(rangeKey), i)),
+    [rangeKey, range.days]
+  );
+  const byDay = useMemo(() => groupByDay(events, days), [events, days]);
+  const today = startOfDay(now);
 
-  // Update current time every minute
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(interval);
   }, []);
 
-  // Scroll to 7 AM on first load
-  useEffect(() => {
-    if (!scrolledRef.current && gridRef.current && !loading) {
-      gridRef.current.scrollTop = 7 * HOUR_HEIGHT;
-      scrolledRef.current = true;
-    }
-  }, [loading]);
-
   const fetchEvents = useCallback(async () => {
-    if (!user?.google_calendar_connected) {
+    if (!connected) {
       setLoading(false);
       return;
     }
-
     setLoading(true);
     setError("");
-
-    const timeMin = new Date(weekStart).toISOString();
-    const endDate = new Date(weekStart);
-    endDate.setDate(endDate.getDate() + 7);
-    const timeMax = endDate.toISOString();
-
     try {
-      const data = await listCalendarEvents(timeMin, timeMax, 100);
+      const data = await listCalendarEvents(
+        new Date(rangeKey).toISOString(),
+        addDays(new Date(rangeKey), range.days).toISOString(),
+        250
+      );
       setEvents(data.items || []);
     } catch (err) {
       console.error("Failed to load events:", err);
-      setError("Failed to load calendar events");
+      setError("Couldn't load your calendar.");
     } finally {
       setLoading(false);
     }
-  }, [user?.google_calendar_connected, weekStart]);
+  }, [connected, rangeKey, range.days]);
 
   useEffect(() => {
     fetchEvents();
   }, [fetchEvents]);
 
-  const navigateWeek = (offset: number) => {
-    setWeekStart((prev) => {
-      const next = new Date(prev);
-      next.setDate(next.getDate() + offset * 7);
-      return next;
-    });
-    scrolledRef.current = false;
-  };
+  const navigate = useCallback(
+    (offset: number) => {
+      setSelected(null);
+      setAnchor((prev) =>
+        view === "month"
+          ? new Date(prev.getFullYear(), prev.getMonth() + offset, 1)
+          : addDays(prev, offset * (view === "week" ? 7 : 1))
+      );
+    },
+    [view]
+  );
+  const goToToday = useCallback(() => {
+    setSelected(null);
+    setAnchor(startOfDay(new Date()));
+  }, []);
+  const changeView = useCallback((v: View) => {
+    setSelected(null);
+    setView(v);
+  }, []);
+  const openDay = useCallback((d: Date) => {
+    setSelected(null);
+    setAnchor(startOfDay(d));
+    setView("day");
+  }, []);
 
-  const goToToday = () => {
-    setWeekStart(getMonday(new Date()));
-    scrolledRef.current = false;
-  };
+  // Keyboard shortcuts: d/w/m switch views, t = today, j/k or arrows move.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (e.key === "Escape") setSelected(null);
+      else if (k === "t") goToToday();
+      else if (k === "d") changeView("day");
+      else if (k === "w") changeView("week");
+      else if (k === "m") changeView("month");
+      else if (k === "j" || k === "n" || e.key === "ArrowRight") navigate(1);
+      else if (k === "k" || k === "p" || e.key === "ArrowLeft") navigate(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate, goToToday, changeView]);
 
-  const allDayEvents = events.filter(isAllDay);
-  const timedEvents = events.filter((e) => !isAllDay(e));
+  const openEvent = (event: CalendarEvent, el: HTMLElement) =>
+    setSelected({ event, rect: el.getBoundingClientRect() });
 
-  // Group timed events by day column index
-  const timedByDay: CalendarEvent[][] = days.map(() => []);
-  timedEvents.forEach((event) => {
-    const dayIndices = assignEventToDay(event, days);
-    dayIndices.forEach((i) => timedByDay[i].push(event));
-  });
+  const viewNoun = view === "day" ? "day" : view === "week" ? "week" : "month";
 
-  const allDayByDay: CalendarEvent[][] = days.map(() => []);
-  allDayEvents.forEach((event) => {
-    const dayIndices = assignEventToDay(event, days);
-    dayIndices.forEach((i) => allDayByDay[i].push(event));
-  });
-
-  const hasAnyAllDay = allDayByDay.some((d) => d.length > 0);
-
-  // Current time indicator position
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const nowTop = (nowMinutes / 60) * HOUR_HEIGHT;
-  const todayColIndex = days.findIndex((d) => isSameDay(d, today));
-
-  // Color assignment by event id
-  const colorMap = new Map<string, string>();
-  events.forEach((event, i) => {
-    if (!colorMap.has(event.id)) {
-      colorMap.set(event.id, EVENT_COLORS[i % EVENT_COLORS.length]);
-    }
-  });
+  let body: ReactNode = null;
+  if (connected) {
+    body =
+      view === "month" ? (
+        <MonthGrid
+          days={days}
+          month={anchor.getMonth()}
+          byDay={byDay}
+          today={today}
+          onOpen={openEvent}
+          onPickDay={openDay}
+        />
+      ) : (
+        <TimeGrid
+          days={days}
+          byDay={byDay}
+          now={now}
+          today={today}
+          selectedId={selected?.event.id}
+          onOpen={openEvent}
+          onPickDay={openDay}
+          onScroll={() => selected && setSelected(null)}
+        />
+      );
+  }
 
   return (
-    <div className="flex h-screen flex-col bg-white dark:bg-gray-900">
-      {/* Header */}
-      <header className="flex items-center gap-4 border-b px-6 py-3 dark:border-gray-700">
-        <button
-          onClick={onBack}
-          className="rounded-lg p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-5 w-5"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
+    <div className="flex h-screen flex-col bg-[#f8fafd] text-gray-900 dark:bg-gray-950 dark:text-gray-100">
+      {/* Top bar */}
+      <header className="flex items-center gap-1 px-2 py-2 sm:px-3">
+        <button onClick={onBack} className={iconButton} aria-label="Back to chat" title="Back to chat">
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
             <path
               fillRule="evenodd"
-              d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z"
               clipRule="evenodd"
+              d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z"
             />
           </svg>
         </button>
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
-          Google Calendar
-        </h1>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            onClick={goToToday}
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            Today
-          </button>
-          <button
-            onClick={() => navigateWeek(-1)}
-            className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
-            </svg>
-          </button>
-          <button
-            onClick={() => navigateWeek(1)}
-            className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
-            </svg>
-          </button>
-          <span className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-            {formatWeekRange(days)}
-          </span>
+        <button
+          onClick={() => setSidebarOpen((o) => !o)}
+          className={`${iconButton} hidden md:flex`}
+          aria-label="Main menu"
+          title="Main menu"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
+            <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+          </svg>
+        </button>
+        <div className="ml-1 mr-6 hidden items-center gap-2 sm:flex lg:mr-12">
+          <DateBadge date={today} />
+          <span className="text-[22px] text-gray-700 dark:text-gray-200">Calendar</span>
+        </div>
+        <button onClick={goToToday} className={`${pillButton} mr-2`} title={`Today (t)`}>
+          Today
+        </button>
+        <button onClick={() => navigate(-1)} className={iconButton} aria-label={`Previous ${viewNoun}`} title={`Previous ${viewNoun} (k)`}>
+          <Chevron dir="left" />
+        </button>
+        <button onClick={() => navigate(1)} className={iconButton} aria-label={`Next ${viewNoun}`} title={`Next ${viewNoun} (j)`}>
+          <Chevron dir="right" />
+        </button>
+        <h2 className="ml-3 min-w-0 truncate text-lg text-gray-800 sm:text-[22px] dark:text-gray-100">
+          {formatTitle(view, anchor, days)}
+        </h2>
+        <div className="ml-auto pl-2">
+          <ViewMenu view={view} onChange={changeView} />
         </div>
       </header>
 
-      {/* Not connected warning */}
-      {!user?.google_calendar_connected && (
-        <div className="m-6 rounded-lg border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
-          Google Calendar is not connected. Go to{" "}
-          <button onClick={onBack} className="font-medium underline hover:no-underline">
-            Settings
-          </button>{" "}
-          to connect your account.
-        </div>
-      )}
+      <div className="flex min-h-0 flex-1">
+        {/* Sidebar */}
+        {sidebarOpen && (
+          <aside className="hidden w-64 shrink-0 flex-col gap-6 overflow-y-auto pb-4 pt-2 md:flex">
+            <MiniMonth anchor={anchor} view={view} today={today} onPick={(d) => {
+              setSelected(null);
+              setAnchor(startOfDay(d));
+            }} />
+            <div className="px-4 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+              <div className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">Time zone</div>
+              {USER_TZ} ({USER_TZ_OFFSET})
+            </div>
+            <div className="px-4 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+              <div className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">Shortcuts</div>
+              <div><Kbd>d</Kbd> <Kbd>w</Kbd> <Kbd>m</Kbd> day, week, month</div>
+              <div><Kbd>t</Kbd> today · <Kbd>j</Kbd> <Kbd>k</Kbd> next, previous</div>
+            </div>
+          </aside>
+        )}
 
-      {error && (
-        <div className="mx-6 mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
-          {error}
-        </div>
-      )}
-
-      {loading && user?.google_calendar_connected && (
-        <div className="flex flex-1 items-center justify-center">
-          <p className="text-gray-400">Loading events...</p>
-        </div>
-      )}
-
-      {/* Calendar grid */}
-      {!loading && user?.google_calendar_connected && !error && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Day headers */}
-          <div className="flex border-b dark:border-gray-700" style={{ paddingLeft: 64 }}>
-            {days.map((day, i) => (
-              <div
-                key={i}
-                className="flex-1 border-l py-2 text-center dark:border-gray-700"
-              >
-                <div className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                  {DAY_LABELS[i]}
-                </div>
-                <div
-                  className={`mx-auto mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold ${
-                    isSameDay(day, today)
-                      ? "bg-blue-600 text-white"
-                      : "text-gray-900 dark:text-white"
-                  }`}
-                >
-                  {day.getDate()}
-                </div>
-              </div>
-            ))}
+        {/* Main surface */}
+        <main className="relative mb-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-white max-md:ml-2 md:ml-0 dark:bg-gray-900">
+          <div className="absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden">
+            {loading && connected && <div className="calendar-loading absolute inset-y-0 w-1/3 bg-blue-500" />}
           </div>
 
-          {/* All-day events row */}
-          {hasAnyAllDay && (
-            <div className="flex border-b dark:border-gray-700" style={{ paddingLeft: 64 }}>
-              {allDayByDay.map((dayEvents, i) => (
-                <div key={i} className="flex-1 border-l p-1 dark:border-gray-700">
-                  {dayEvents.map((event) => (
-                    <div
-                      key={event.id}
-                      className={`mb-0.5 truncate rounded px-1.5 py-0.5 text-xs font-medium text-white ${colorMap.get(event.id) || "bg-blue-500"}`}
-                      title={event.summary || "(No title)"}
-                    >
-                      {event.summary || "(No title)"}
-                    </div>
-                  ))}
-                </div>
-              ))}
+          {!connected && (
+            <div className="m-6 rounded-lg border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
+              Google Calendar is not connected. Go to{" "}
+              <button onClick={onBack} className="font-medium underline hover:no-underline">
+                Settings
+              </button>{" "}
+              to connect your account.
             </div>
           )}
 
-          {/* Time grid */}
-          <div ref={gridRef} className="flex-1 overflow-y-auto">
-            <div className="relative flex" style={{ height: 24 * HOUR_HEIGHT }}>
-              {/* Hour labels */}
-              <div className="sticky left-0 z-10 w-16 shrink-0 bg-white dark:bg-gray-900">
-                {HOURS.map((hour) => (
-                  <div
-                    key={hour}
-                    className="relative border-b border-gray-100 dark:border-gray-800"
-                    style={{ height: HOUR_HEIGHT }}
+          {error && (
+            <div className="mx-4 mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
+              {error}
+              <button onClick={fetchEvents} className="font-medium underline hover:no-underline">
+                Retry
+              </button>
+            </div>
+          )}
+
+          {body}
+        </main>
+      </div>
+
+      {selected && <EventPopover selected={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="rounded border border-gray-300 bg-white px-1 font-mono text-[10px] text-gray-600 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300">
+      {children}
+    </kbd>
+  );
+}
+
+// ---------- day & week ----------
+
+function TimeGrid({
+  days,
+  byDay,
+  now,
+  today,
+  selectedId,
+  onOpen,
+  onPickDay,
+  onScroll,
+}: {
+  days: Date[];
+  byDay: DayEvents[];
+  now: Date;
+  today: Date;
+  selectedId?: string;
+  onOpen: (e: CalendarEvent, el: HTMLElement) => void;
+  onPickDay: (d: Date) => void;
+  onScroll: () => void;
+}) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const placed = useMemo(() => byDay.map((d) => layoutDay(d.timed)), [byDay]);
+  const hasAllDay = byDay.some((d) => d.allDay.length > 0);
+  const nowTop = (minutesOfDay(now) / 60) * HOUR_HEIGHT;
+  const single = days.length === 1;
+  const gridCols = { gridTemplateColumns: `${GUTTER}px repeat(${days.length}, minmax(0, 1fr))` };
+
+  // Open scrolled to an hour before now (no later than 7 AM), as Google does.
+  useEffect(() => {
+    if (!gridRef.current) return;
+    const hour = Math.max(0, Math.min(new Date().getHours() - 1, 7));
+    gridRef.current.scrollTop = Math.max(0, hour * HOUR_HEIGHT - 8);
+  }, []);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Day headers + all-day row */}
+      <div className="grid border-b border-gray-200 dark:border-gray-700" style={gridCols}>
+        <div
+          className="flex items-end justify-end pb-1 pr-2 text-[10px] text-gray-500 dark:text-gray-400"
+          title={`Times shown in ${USER_TZ}`}
+        >
+          {USER_TZ_OFFSET}
+        </div>
+        {days.map((day) => {
+          const isToday = isSameDay(day, today);
+          const isPast = day < today;
+          return (
+            <div key={day.getTime()} className={`flex flex-col py-2 ${single ? "items-start pl-3" : "items-center"}`}>
+              <div
+                className={`text-[11px] font-medium uppercase tracking-wide ${
+                  isToday ? "text-blue-600 dark:text-blue-400" : "text-gray-500 dark:text-gray-400"
+                }`}
+              >
+                {day.toLocaleDateString(undefined, { weekday: "short" })}
+              </div>
+              <button
+                onClick={() => onPickDay(day)}
+                className={`mt-1 flex h-11 w-11 items-center justify-center rounded-full text-[26px] transition-colors ${
+                  isToday
+                    ? "bg-blue-600 text-white hover:bg-blue-700"
+                    : isPast
+                      ? "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                      : "text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-800"
+                }`}
+              >
+                {day.getDate()}
+              </button>
+            </div>
+          );
+        })}
+
+        {hasAllDay && (
+          <>
+            <div />
+            {byDay.map((d, i) => (
+              <div key={i} className="min-w-0 space-y-0.5 border-l border-gray-200 px-0.5 pb-1 dark:border-gray-700">
+                {d.allDay.map((event) => (
+                  <button
+                    key={event.id}
+                    onClick={(e) => onOpen(event, e.currentTarget)}
+                    className="block w-full truncate rounded px-2 py-0.5 text-left text-xs font-medium text-white hover:brightness-95"
+                    style={{ backgroundColor: eventColor(event) }}
                   >
-                    {hour > 0 && (
-                      <span className="absolute -top-2.5 right-2 text-xs text-gray-400 dark:text-gray-500">
-                        {formatHour(hour)}
-                      </span>
-                    )}
-                  </div>
+                    {titleOf(event)}
+                  </button>
                 ))}
               </div>
+            ))}
+          </>
+        )}
+      </div>
 
-              {/* Day columns */}
-              {days.map((day, dayIndex) => (
-                <div key={dayIndex} className="relative flex-1 border-l dark:border-gray-700">
-                  {/* Hour grid lines */}
-                  {HOURS.map((hour) => (
-                    <div
-                      key={hour}
-                      className="border-b border-gray-100 dark:border-gray-800"
-                      style={{ height: HOUR_HEIGHT }}
-                    />
-                  ))}
+      {/* Hours */}
+      <div ref={gridRef} className="flex-1 overflow-y-auto" onScroll={onScroll}>
+        <div className="relative grid" style={{ ...gridCols, height: 24 * HOUR_HEIGHT }}>
+          <div className="relative">
+            {HOURS.slice(1).map((hour) => (
+              <span
+                key={hour}
+                className="absolute right-2 -translate-y-1/2 text-[10px] text-gray-500 dark:text-gray-400"
+                style={{ top: hour * HOUR_HEIGHT }}
+              >
+                {formatHour(hour)}
+              </span>
+            ))}
+          </div>
 
-                  {/* Events */}
-                  {timedByDay[dayIndex].map((event) => {
-                    const { top, height } = getEventPosition(event);
-                    const color = colorMap.get(event.id) || "bg-blue-500";
-                    return (
-                      <div
-                        key={event.id}
-                        className={`absolute left-0.5 right-0.5 overflow-hidden rounded px-1.5 py-0.5 text-xs text-white ${color}`}
-                        style={{ top, height: Math.max(height, 18) }}
-                        title={`${event.summary || "(No title)"}\n${formatEventTime(event.start.dateTime!)} – ${formatEventTime(event.end.dateTime!)}`}
-                      >
-                        <div className="truncate font-medium">
-                          {event.summary || "(No title)"}
-                        </div>
-                        {height >= 36 && (
-                          <div className="truncate opacity-90">
-                            {formatEventTime(event.start.dateTime!)} – {formatEventTime(event.end.dateTime!)}
-                          </div>
-                        )}
-                        {height >= 54 && event.location && (
-                          <div className="truncate opacity-75">
-                            {event.location}
-                          </div>
-                        )}
+          {days.map((day, dayIndex) => (
+            <div key={day.getTime()} className="calendar-hours relative border-l border-gray-200 dark:border-gray-700">
+              {placed[dayIndex].map((p) => {
+                const boxHeight = Math.max(p.height - 2, 16);
+                const short = p.height < 40;
+                const title = titleOf(p.event);
+                return (
+                  <button
+                    key={p.event.id}
+                    onClick={(e) => onOpen(p.event, e.currentTarget)}
+                    className={`absolute overflow-hidden rounded-md px-1.5 text-left text-xs leading-tight text-white ring-1 ring-white transition-shadow hover:z-10 hover:shadow-md dark:ring-gray-900 ${
+                      short ? "" : "py-1"
+                    } ${selectedId === p.event.id ? "z-10 shadow-lg" : ""}`}
+                    style={{
+                      top: p.top + 1,
+                      height: boxHeight,
+                      left: `calc(${(p.col / p.cols) * 100}% + 1px)`,
+                      width: `calc(${100 / p.cols}% - ${single ? 12 : 6}px)`,
+                      backgroundColor: eventColor(p.event),
+                    }}
+                  >
+                    {short ? (
+                      <div className="truncate" style={{ lineHeight: `${boxHeight}px` }}>
+                        <span className="font-medium">{title}</span>, {formatTime(p.start)}
                       </div>
-                    );
-                  })}
+                    ) : (
+                      <>
+                        <div className={`${p.height >= 60 ? "line-clamp-2" : "truncate"} font-medium`}>{title}</div>
+                        <div className="truncate opacity-90">{formatRange(p.start, p.end)}</div>
+                        {p.height >= 72 && p.event.location && (
+                          <div className="truncate opacity-80">{p.event.location}</div>
+                        )}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
 
-                  {/* Current time indicator */}
-                  {todayColIndex === dayIndex && (
-                    <div
-                      className="pointer-events-none absolute left-0 right-0 z-20"
-                      style={{ top: nowTop }}
-                    >
-                      <div className="relative flex items-center">
-                        <div className="absolute -left-1.5 h-3 w-3 rounded-full bg-red-500" />
-                        <div className="h-0.5 w-full bg-red-500" />
-                      </div>
-                    </div>
-                  )}
+              {isSameDay(day, today) && (
+                <div className="pointer-events-none absolute left-0 right-0 z-20" style={{ top: nowTop }}>
+                  <div className="absolute -left-1.5 -top-1.5 h-3 w-3 rounded-full bg-red-500" />
+                  <div className="absolute -top-px h-0.5 w-full bg-red-500" />
                 </div>
-              ))}
+              )}
             </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- month ----------
+
+const CHIP_HEIGHT = 22;
+const CELL_HEADER = 30;
+
+function MonthGrid({
+  days,
+  month,
+  byDay,
+  today,
+  onOpen,
+  onPickDay,
+}: {
+  days: Date[];
+  month: number;
+  byDay: DayEvents[];
+  today: Date;
+  onOpen: (e: CalendarEvent, el: HTMLElement) => void;
+  onPickDay: (d: Date) => void;
+}) {
+  const rows = days.length / 7;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(120);
+
+  // Fit as many events in a day as its cell has room for, then "N more".
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setRowHeight(el.clientHeight / rows));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [rows]);
+  const maxChips = Math.max(1, Math.floor((rowHeight - CELL_HEADER - 4) / CHIP_HEIGHT));
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid grid-cols-7">
+        {days.slice(0, 7).map((d) => (
+          <div
+            key={d.getDay()}
+            className="border-l border-gray-200 pt-2 text-center text-[11px] font-medium uppercase tracking-wide text-gray-500 first:border-l-0 dark:border-gray-700 dark:text-gray-400"
+          >
+            {d.toLocaleDateString(undefined, { weekday: "short" })}
+          </div>
+        ))}
+      </div>
+      <div
+        ref={gridRef}
+        className="grid min-h-0 flex-1 grid-cols-7"
+        style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+      >
+        {days.map((day, i) => {
+          const { allDay, timed } = byDay[i];
+          const all = [...allDay, ...timed];
+          const overflow = all.length > maxChips;
+          const shown = overflow ? all.slice(0, maxChips - 1) : all;
+          const isToday = isSameDay(day, today);
+          const outside = day.getMonth() !== month;
+          const label =
+            day.getDate() === 1 ? day.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : day.getDate();
+          return (
+            <div
+              key={day.getTime()}
+              className={`min-w-0 overflow-hidden border-gray-200 dark:border-gray-700 ${i % 7 ? "border-l" : ""} ${
+                i < days.length - 7 ? "border-b" : ""
+              }`}
+            >
+              <div className="flex justify-center pt-1" style={{ height: CELL_HEADER }}>
+                <button
+                  onClick={() => onPickDay(day)}
+                  className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-medium transition-colors ${
+                    isToday
+                      ? "bg-blue-600 text-white hover:bg-blue-700"
+                      : outside
+                        ? "text-gray-400 hover:bg-gray-100 dark:text-gray-500 dark:hover:bg-gray-800"
+                        : "text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-800"
+                  }`}
+                >
+                  {label}
+                </button>
+              </div>
+              <div className="space-y-px px-1">
+                {shown.map((event) =>
+                  isAllDay(event) ? (
+                    <button
+                      key={event.id}
+                      onClick={(e) => onOpen(event, e.currentTarget)}
+                      className="block w-full truncate rounded px-2 text-left text-xs font-medium text-white hover:brightness-95"
+                      style={{ backgroundColor: eventColor(event), height: CHIP_HEIGHT - 1, lineHeight: `${CHIP_HEIGHT - 1}px` }}
+                    >
+                      {titleOf(event)}
+                    </button>
+                  ) : (
+                    <button
+                      key={event.id}
+                      onClick={(e) => onOpen(event, e.currentTarget)}
+                      className="flex w-full items-center gap-1.5 rounded px-1.5 text-left text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                      style={{ height: CHIP_HEIGHT - 1 }}
+                    >
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
+                      <span className="shrink-0 text-gray-500 dark:text-gray-400">
+                        {formatTime(new Date(event.start.dateTime!))}
+                      </span>
+                      <span className="truncate font-medium">{titleOf(event)}</span>
+                    </button>
+                  )
+                )}
+                {overflow && (
+                  <button
+                    onClick={() => onPickDay(day)}
+                    className="w-full rounded px-1.5 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                    style={{ height: CHIP_HEIGHT - 1 }}
+                  >
+                    {all.length - shown.length} more
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------- event details ----------
+
+function EventPopover({ selected, onClose }: { selected: Selected; onClose: () => void }) {
+  const { event, rect } = selected;
+  const margin = 8;
+  const width = Math.min(360, window.innerWidth - 2 * margin);
+  const fitsRight = rect.right + margin + width < window.innerWidth;
+  const left = fitsRight
+    ? rect.right + margin
+    : Math.max(margin, Math.min(rect.left - margin - width, window.innerWidth - width - margin));
+  const top = Math.max(margin, Math.min(rect.top, window.innerHeight - 280));
+
+  const allDay = isAllDay(event);
+  const start = new Date(allDay ? event.start.date + "T00:00:00" : event.start.dateTime!);
+  const end = allDay ? null : new Date(event.end.dateTime!);
+  const eventTz = event.start.timeZone;
+
+  return (
+    <>
+      <div className="fixed inset-0 z-30" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-label={titleOf(event)}
+        className="fixed z-40 rounded-2xl bg-[#f0f4f9] p-4 text-sm shadow-[0_8px_28px_rgba(0,0,0,0.22)] dark:bg-gray-800"
+        style={{ left, top, width }}
+      >
+        <div className="mb-1 flex items-center justify-end gap-1">
+          {event.htmlLink && (
+            <a
+              href={event.htmlLink}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-full px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-gray-700"
+            >
+              Open in Google Calendar
+            </a>
+          )}
+          <button onClick={onClose} className={`${iconButton} !h-8 !w-8`} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <div className="flex gap-4">
+          <div className="mt-2 h-4 w-4 shrink-0 rounded" style={{ backgroundColor: eventColor(event) }} />
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <div className="break-words text-[22px] leading-snug text-gray-900 dark:text-white">{titleOf(event)}</div>
+              <div className="mt-0.5 text-gray-700 dark:text-gray-300">
+                {start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+                {end && <> · {formatRange(start, end)}</>}
+              </div>
+              {!allDay && (
+                <div className="text-xs text-gray-500 dark:text-gray-400">
+                  Your time ({USER_TZ})
+                  {eventTz && eventTz !== USER_TZ && <> · event is set in {eventTz}</>}
+                </div>
+              )}
+            </div>
+            {event.location && (
+              <div className="break-words text-gray-700 dark:text-gray-200">📍 {event.location}</div>
+            )}
+            {event.description && (
+              <div className="max-h-32 overflow-y-auto whitespace-pre-line break-words text-gray-600 dark:text-gray-300">
+                {event.description.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")}
+              </div>
+            )}
           </div>
         </div>
-      )}
-    </div>
+      </div>
+    </>
   );
 }

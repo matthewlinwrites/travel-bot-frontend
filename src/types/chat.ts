@@ -64,6 +64,8 @@ export interface Thread {
   title: string;
   created_at: string;
   updated_at: string;
+  /** The app posted a reminder here that the user hasn't seen yet. */
+  has_unread?: boolean;
 }
 
 export interface User {
