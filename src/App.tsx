@@ -2,6 +2,10 @@ import { useState, useEffect, useCallback, useRef, type ReactNode } from "react"
 import { Chat } from "./components/Chat";
 import { Sidebar } from "./components/Sidebar";
 import { MapPanel } from "./components/MapPanel";
+import { DocumentButtons } from "./components/DocumentButtons";
+import { RightPanel, type PanelView } from "./components/RightPanel";
+import { useThreadDocuments } from "./hooks/useThreadDocuments";
+import type { DocKind, TripDocument } from "./types/documents";
 import { LoginPage } from "./components/LoginPage";
 import { RegisterPage } from "./components/RegisterPage";
 import { SettingsPage } from "./components/SettingsPage";
@@ -26,6 +30,29 @@ function AppContent() {
   const [currentView, setCurrentView] = useState<View>("login");
   const [places, setPlaces] = useState<Place[]>([]);
   const clearLocationsRef = useRef<() => void>(() => {});
+  const docs = useThreadDocuments(activeThreadId);
+  const { upsert: upsertDocument, generate: generateDocument } = docs;
+  // The right panel's tab, per thread: a newly opened thread starts on the map.
+  const [panel, setPanel] = useState<{ threadId: number | null; view: PanelView }>({ threadId: null, view: "map" });
+  const panelView: PanelView = panel.threadId === activeThreadId ? panel.view : "map";
+  const showPanel = useCallback(
+    (view: PanelView) => setPanel({ threadId: activeThreadId, view }),
+    [activeThreadId]
+  );
+  const handleGenerate = useCallback(
+    async (kind: DocKind) => {
+      showPanel(kind);
+      if (!(await generateDocument(kind))) showPanel("map");
+    },
+    [showPanel, generateDocument]
+  );
+  const handleChatDocument = useCallback(
+    (doc: TripDocument) => {
+      upsertDocument(doc);
+      showPanel(doc.kind);
+    },
+    [upsertDocument, showPanel]
+  );
 
   const loadThreads = useCallback(async () => {
     try {
@@ -172,12 +199,31 @@ function AppContent() {
             onThreadUpdated={loadThreads}
             onPlacesChange={setPlaces}
             onClearLocationsRef={(fn) => { clearLocationsRef.current = fn; }}
+            onDocument={handleChatDocument}
+            headerActions={
+              <DocumentButtons
+                documents={docs.documents}
+                generating={docs.generating}
+                disabled={activeThreadId === null}
+                onGenerate={handleGenerate}
+              />
+            }
           />
         </div>
         <div className="w-[45%] border-l dark:border-gray-700">
-          <MapPanel
-            places={places}
-            onClear={() => clearLocationsRef.current()}
+          <RightPanel
+            view={panelView}
+            onViewChange={showPanel}
+            documents={docs.documents}
+            generating={docs.generating}
+            problem={docs.problem}
+            onDismissProblem={docs.clearProblem}
+            map={
+              <MapPanel
+                places={places}
+                onClear={() => clearLocationsRef.current()}
+              />
+            }
           />
         </div>
       </div>

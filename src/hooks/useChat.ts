@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import type { ChatMessage, Place } from "../types/chat";
+import type { TripDocument } from "../types/documents";
 import { authHeaders } from "../api/auth";
 import {
   clearPlaces as clearPlacesApi,
@@ -17,9 +18,11 @@ interface UseChatOptions {
   /** The thread has a reminder the user hasn't seen (from the sidebar poll). */
   hasUnread?: boolean;
   onThreadUpdated?: () => void;
+  /** The assistant created or rewrote a Google Doc/Sheet during the reply. */
+  onDocument?: (doc: TripDocument) => void;
 }
 
-export function useChat({ threadId, hasUnread = false, onThreadUpdated }: UseChatOptions) {
+export function useChat({ threadId, hasUnread = false, onThreadUpdated, onDocument }: UseChatOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -28,6 +31,10 @@ export function useChat({ threadId, hasUnread = false, onThreadUpdated }: UseCha
   useEffect(() => {
     onThreadUpdatedRef.current = onThreadUpdated;
   }, [onThreadUpdated]);
+  const onDocumentRef = useRef(onDocument);
+  useEffect(() => {
+    onDocumentRef.current = onDocument;
+  }, [onDocument]);
 
   // A reminder arrived in this thread: show it, then clear the unread dot.
   // Waits while a reply is streaming so it doesn't overwrite it.
@@ -146,6 +153,8 @@ export function useChat({ threadId, hasUnread = false, onThreadUpdated }: UseCha
                       query,
                     }))
                   );
+                } else if (parsed.document) {
+                  onDocumentRef.current?.(parsed.document as TripDocument);
                 } else if (parsed.tool_call) {
                   // Show a status message while the tool executes
                   const toolName = parsed.tool_call.name;
@@ -157,6 +166,8 @@ export function useChat({ threadId, hasUnread = false, onThreadUpdated }: UseCha
                     statusText = `Updating calendar event: ${toolArgs.event_summary || "event"}...\n\n`;
                   } else if (toolName === "search_places") {
                     statusText = `Searching Google Maps: ${toolArgs.query || "places"}...\n\n`;
+                  } else if (toolName === "create_trip_document") {
+                    statusText = `Writing your Google ${toolArgs.kind === "sheet" ? "Sheet" : "Doc"}...\n\n`;
                   } else if (toolName === "delete_calendar_event") {
                     statusText = `Deleting calendar event: ${toolArgs.event_summary || "event"}...\n\n`;
                   } else {

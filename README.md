@@ -4,7 +4,7 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 (pinned on a map) and puts plans on your Google Calendar.
 
 > **Running doc.** This describes what the app can do *today*. Update it in the same
-> PR as any change to features or workflows. Last updated: 2026-12-18 (passport).
+> PR as any change to features or workflows. Last updated: 2026-12-18 (Google Docs and Sheets).
 
 | Repo | What's in it |
 | --- | --- |
@@ -45,6 +45,33 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 - **The assistant never guesses a time.** If you don't state the start and end time
   (or a start time and a duration), nothing is added and it asks you for them. Your
   reply ("3pm to 5pm") then completes the request.
+
+**Google Docs and Sheets from a conversation**
+- **Create Doc** / **Create Sheet** at the top right of the chat writes the trip plan
+  into your Google Drive. You can also ask in chat: "put this in a Google Sheet".
+- The right side shows **Map**, **Doc** or **Sheet** tabs (one per file this
+  conversation has). It opens on the Map, and switches to a file when one is made.
+  **Open in Google ↗** opens the file in a new tab.
+- Each conversation has at most one Doc and one Sheet. **Update** rewrites the same
+  file, so your Drive doesn't fill up with copies. If you delete the file in Drive,
+  the next update makes a new one.
+- Uses Google's `drive.file` permission: the app can only see files it created.
+  Accounts connected before this feature need to **reconnect Google** once.
+
+```mermaid
+flowchart LR
+  A[Create Doc / Sheet<br/>or ask in chat] --> B[Conversation +<br/>saved places]
+  B --> C[llama3.2 writes a structured<br/>itinerary JSON: days → items]
+  C --> D{kind}
+  D -->|doc| E[Docs API: title,<br/>day headings, bullets]
+  D -->|sheet| F[Sheets API: Date, Day, Time,<br/>Activity, Location, Notes]
+  E & F --> G[thread_document row<br/>one per thread + kind]
+  G --> H[Right panel tab<br/>embeds the file]
+```
+
+One-time setup in the Google Cloud console (the project behind `GOOGLE_CLIENT_ID`):
+enable the **Google Docs API**, **Google Sheets API** and **Google Drive API**, and add
+the `.../auth/drive.file` scope to the OAuth consent screen.
 
 **Home base** (your home address)
 - Set, change or remove it in **Settings → Home base** by searching for your address.
