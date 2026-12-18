@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   APIProvider,
   Map,
@@ -9,6 +9,8 @@ import {
 } from "@vis.gl/react-google-maps";
 import type { Place, PlaceCategory } from "../types/chat";
 import { PlaceDetailsPanel } from "./PlaceDetailsPanel";
+import { useHomeBase } from "../hooks/useHomeBase";
+import type { HomeBase } from "../types/homeBase";
 
 interface Props {
   /** Real places the latest reply recommended (from Google Places). */
@@ -108,7 +110,21 @@ function exploredPlace(placeId: string, lat: number, lng: number): Place {
   };
 }
 
+/** With no places to show, start the map on the user's home instead of the world. */
+function CenterOnHome({ home, hasPlaces }: { home: HomeBase | null; hasPlaces: boolean }) {
+  const map = useMap();
+  const done = useRef(false); // only once: don't fight the user's panning
+  useEffect(() => {
+    if (!map || !home || hasPlaces || done.current) return;
+    map.setCenter({ lat: home.lat, lng: home.lng });
+    map.setZoom(11);
+    done.current = true;
+  }, [map, home, hasPlaces]);
+  return null;
+}
+
 export function MapPanel({ places, onClear }: Props) {
+  const { home } = useHomeBase();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // A place clicked on the map that the chat didn't recommend.
   const [explored, setExplored] = useState<Place | null>(null);
@@ -169,6 +185,12 @@ export function MapPanel({ places, onClear }: Props) {
           clickableIcons
         >
           <PlaceMarkers places={places} selectedId={selected?.place_id ?? null} onSelect={setSelectedId} />
+          <CenterOnHome home={home} hasPlaces={places.length > 0} />
+          {home && (
+            <AdvancedMarker position={{ lat: home.lat, lng: home.lng }} title={`Home base: ${home.city || home.address}`} zIndex={5}>
+              <Pin background="#2563eb" borderColor="#1e3a8a" glyph="🏠" />
+            </AdvancedMarker>
+          )}
           {explored && !places.some((p) => p.place_id === explored.place_id) && (
             <AdvancedMarker
               position={{ lat: explored.lat, lng: explored.lng }}

@@ -49,7 +49,8 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 **Home base** (your home address)
 - Set, change or remove it in **Settings → Home base** by searching for your address.
   Changes save immediately.
-- It shows as a 🏠 pin on the Passport map.
+- It's always shown as a 🏠 pin on the chat map and the Passport map. A conversation
+  with no places yet opens the chat map centered on your home.
 - The assistant uses it as the default starting point for trips, flights and travel
   times. It only sees your **city and country**, never your street address.
 - It's stored in its own `home_base` table: one row per user, holding Google's
