@@ -10,6 +10,7 @@ interface Props {
   onRenameThread: (id: number, title: string) => void;
   onOpenSettings: () => void;
   onOpenCalendar: () => void;
+  onOpenPassport: () => void;
   onLogout: () => void;
   userDisplayName: string;
   googleCalendarConnected: boolean;
@@ -41,6 +42,7 @@ export function Sidebar({
   onRenameThread,
   onOpenSettings,
   onOpenCalendar,
+  onOpenPassport,
   onLogout,
   userDisplayName,
   googleCalendarConnected,
@@ -198,6 +200,13 @@ export function Sidebar({
       </div>
 
       <div className="mt-auto border-t p-3 dark:border-gray-700">
+        <button
+          onClick={onOpenPassport}
+          className="mb-2 flex w-full items-center gap-2 rounded-lg border border-gray-300 px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+        >
+          <span aria-hidden className="text-sm leading-none">🛂</span>
+          Passport
+        </button>
         {googleCalendarConnected && (
           <button
             onClick={onOpenCalendar}

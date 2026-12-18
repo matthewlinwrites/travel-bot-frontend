@@ -4,7 +4,7 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 (pinned on a map) and puts plans on your Google Calendar.
 
 > **Running doc.** This describes what the app can do *today*. Update it in the same
-> PR as any change to features or workflows. Last updated: 2026-12-18 (reminders).
+> PR as any change to features or workflows. Last updated: 2026-12-18 (passport).
 
 | Repo | What's in it |
 | --- | --- |
@@ -38,13 +38,27 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 **Google Calendar**
 - Connect or disconnect Google Calendar from Settings (OAuth, read + write access).
 - Calendar page: week view showing as many days as fit on screen, event details popover,
-  keyboard shortcuts `j` / `k` (next / previous) and `t` (today).
+  keyboard shortcuts `t` (today) and `d` / `w` / `m` (day / week / month view).
 - From chat you can **add**, **update** (rename, move, change details), and **delete**
   events: "Add Arona Spa to Dec 27 from 3pm to 5pm", "Move dinner to 8pm",
   "Cancel the spa".
 - **The assistant never guesses a time.** If you don't state the start and end time
   (or a start time and a duration), nothing is added and it asks you for them. Your
   reply ("3pm to 5pm") then completes the request.
+
+**Passport** (places you've been and want to go)
+- Mark any place as **✓ Been here** or **★ Want to go**: from a map pin's details
+  panel, or from the Passport page's search ("Japan", "Lisbon", "Louvre Museum").
+  Countries, cities and individual places all work. Click again to remove it.
+- The Passport page (sidebar) shows:
+  - counts of countries, cities and places you've been, and how many you want to go to;
+  - a flag **stamp** for each country, with the year of your first visit if you add dates;
+  - your lists grouped by country, with optional visit dates;
+  - a map of green ✓ (been) and amber ★ (want to go) pins.
+- A place you've been counts toward its city and country, so a ramen shop in Kyoto
+  earns the Japan stamp.
+- The assistant knows your passport. It favors your want-to-go places and avoids
+  re-recommending places you've been.
 
 **Reminders** (the app messages you first)
 - The backend checks every 5 minutes and posts reminders as assistant messages in the
@@ -158,6 +172,34 @@ sequenceDiagram
 ```
 
 Access tokens refresh automatically when they're within 5 minutes of expiring.
+
+### Passport
+
+```mermaid
+flowchart TD
+    A[Map pin details panel] -->|Been here / Want to go| P
+    B[Passport page search] -->|autocomplete| G1[Google Places Autocomplete]
+    G1 --> B
+    B -->|Been / Want| P["PUT /api/passport/places/{place_id}"]
+    P --> L{Already saved?}
+    L -- no --> G2[Look up place in Google<br/>name, location, country, region, city]
+    G2 --> R[(saved_place<br/>one row per user + place)]
+    L -- yes --> R
+    R --> S[Passport: stats, stamps, lists]
+    S --> UI[Passport page + map]
+    R --> C[Summary in the assistant's instructions]
+```
+
+Architecture notes:
+- **One row per user and place**, with status `been` or `want`. Moving a place
+  between lists updates its row.
+- **The server looks every place up in Google by its id.** It doesn't trust
+  names or coordinates sent by the browser, and rejects malformed ids.
+- **Country, region and city are copied onto the row when it's saved**, so the
+  stats are plain database queries and the passport still loads if Google is down.
+- **Some capital cities are regions in Google's data.** Tokyo, Seoul, Berlin and
+  others are filed as a region, not a city. They're treated as cities, so a
+  Shibuya ramen shop counts toward Tokyo instead of its ward.
 
 ### Reminders
 

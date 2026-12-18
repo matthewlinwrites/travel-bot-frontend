@@ -6,35 +6,10 @@ interface Props {
   onBack: () => void;
 }
 
-const LANGUAGES = [
-  { value: "en", label: "English" },
-  { value: "es", label: "Spanish" },
-  { value: "fr", label: "French" },
-  { value: "de", label: "German" },
-  { value: "it", label: "Italian" },
-  { value: "pt", label: "Portuguese" },
-  { value: "ja", label: "Japanese" },
-  { value: "zh", label: "Chinese" },
-];
-
-const TRAVEL_STYLES = [
-  "",
-  "Adventure",
-  "Relaxation",
-  "Cultural",
-  "Budget",
-  "Luxury",
-  "Family",
-  "Solo",
-];
-
 export function SettingsPage({ onBack }: Props) {
   const { user, updateUser, refreshUser } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
-  const [language, setLanguage] = useState(user?.preferred_language ?? "en");
-  const [travelStyle, setTravelStyle] = useState(user?.travel_style ?? "");
-  const [icalUrl, setIcalUrl] = useState(user?.ical_url ?? "");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -46,9 +21,6 @@ export function SettingsPage({ onBack }: Props) {
     try {
       await updateUser({
         display_name: displayName,
-        preferred_language: language,
-        travel_style: travelStyle,
-        ical_url: icalUrl,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -111,68 +83,12 @@ export function SettingsPage({ onBack }: Props) {
             </div>
           </section>
 
-          {/* Preferences section */}
-          <section>
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Preferences
-            </h2>
-            <div className="space-y-4">
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Preferred language
-                </label>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-                >
-                  {LANGUAGES.map((l) => (
-                    <option key={l.value} value={l.value}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Default travel style
-                </label>
-                <select
-                  value={travelStyle}
-                  onChange={(e) => setTravelStyle(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-                >
-                  {TRAVEL_STYLES.map((s) => (
-                    <option key={s} value={s}>
-                      {s || "No preference"}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </section>
-
           {/* Calendar section */}
           <section>
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Calendar Integration
+              Calendar
             </h2>
             <div className="space-y-4">
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  iCal URL
-                </label>
-                <input
-                  type="url"
-                  value={icalUrl}
-                  onChange={(e) => setIcalUrl(e.target.value)}
-                  placeholder="https://calendar.example.com/feed.ics"
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-                />
-                <p className="mt-1 text-xs text-gray-400">
-                  Paste your iCal feed URL to sync travel dates (coming soon)
-                </p>
-              </div>
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Google Calendar
