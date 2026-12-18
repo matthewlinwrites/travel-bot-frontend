@@ -3,6 +3,7 @@ import {
   addVisit,
   deleteVisit,
   fetchPassport,
+  removePassportCountry,
   removePassportPlace,
   savePassportPlace,
   updateVisit,
@@ -72,9 +73,18 @@ export function PassportProvider({ userId, children }: { userId: number | null; 
     setPassport(await deleteVisit(visitId));
   }, []);
 
+  const removeCountry = useCallback(async (countryCode: string, status: PassportStatus) => {
+    setError(null);
+    try {
+      setPassport(await removePassportCountry(countryCode, status));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
   const value = useMemo(
-    () => ({ passport, error, statusOf, setStatus, pending, saveVisit, removeVisit }),
-    [passport, error, statusOf, setStatus, pending, saveVisit, removeVisit]
+    () => ({ passport, error, statusOf, setStatus, pending, saveVisit, removeVisit, removeCountry }),
+    [passport, error, statusOf, setStatus, pending, saveVisit, removeVisit, removeCountry]
   );
   return <PassportContext.Provider value={value}>{children}</PassportContext.Provider>;
 }

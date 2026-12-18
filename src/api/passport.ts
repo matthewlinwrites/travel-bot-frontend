@@ -61,6 +61,18 @@ export async function updateVisit(visitId: number, visit: VisitInput): Promise<P
   return ok(res, "save visit");
 }
 
+/** Delete a country stamp ("been") or "Dreaming of" country ("want"). */
+export async function removePassportCountry(
+  countryCode: string,
+  status: PassportStatus
+): Promise<Passport> {
+  const res = await fetch(
+    `${API_BASE}/passport/countries/${encodeURIComponent(countryCode)}?status=${status}`,
+    { method: "DELETE", headers: authHeaders() }
+  );
+  return ok(res, "remove country");
+}
+
 export async function deleteVisit(visitId: number): Promise<Passport> {
   const res = await fetch(`${API_BASE}/passport/visits/${visitId}`, {
     method: "DELETE",

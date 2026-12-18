@@ -57,6 +57,11 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
   - a map of green ✓ (been) and amber ★ (want to go) pins.
 - A place you've been counts toward its city and country, so a ramen shop in Kyoto
   earns the Japan stamp.
+- **Removing:**
+  - **Stamp:** the ✕ on a stamp removes it. That deletes that country's "been" places,
+    with their logged visits. A confirm dialog lists exactly what goes.
+  - **"Dreaming of":** the ✕ on a country removes that country's want-to-go places.
+  - **Place:** the ✕ on a row deletes that one place.
 - The assistant knows your passport. It favors your want-to-go places and avoids
   re-recommending places you've been.
 

@@ -16,6 +16,8 @@ export interface PassportContextValue {
   /** Log a new visit (visitId null) or edit one. Throws so forms can show why. */
   saveVisit: (placeId: string, visitId: number | null, visit: VisitInput) => Promise<void>;
   removeVisit: (visitId: number) => Promise<void>;
+  /** Remove every place in a country from one list (a stamp, or a wishlist country). */
+  removeCountry: (countryCode: string, status: PassportStatus) => Promise<void>;
 }
 
 export const PassportContext = createContext<PassportContextValue | null>(null);
