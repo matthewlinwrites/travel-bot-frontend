@@ -71,8 +71,14 @@ flowchart LR
   G --> H[Right panel tab<br/>embeds the file]
 ```
 
+- Asking for a change ("move Hakone to the Tokyo days", "…in the doc") rewrites the
+  plan with the change applied. Everyday verbs like *add* or *move* only count as
+  calendar changes next to a time or date ("move dinner to 8pm"), or with words
+  like *calendar*, *event*, *book* or *cancel*.
+
 One-time setup in the Google Cloud console (the project behind `GOOGLE_CLIENT_ID`):
-enable the **Google Docs API**, **Google Sheets API** and **Google Drive API**, and add
+enable the **Google Docs API** and **Google Sheets API** (and the **Google Drive API**, used only to
+rename a Doc when its chat is renamed), and add
 the `.../auth/drive.file` scope to the OAuth consent screen.
 
 **Home base** (your home address)
