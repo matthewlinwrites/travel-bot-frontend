@@ -1,5 +1,6 @@
 import type { ChatMessage as ChatMessageType } from "../types/chat";
 import { Markdown } from "./Markdown";
+import { mergeDuplicateDateSections } from "../utils/mergeDateSections";
 
 interface Props {
   message: ChatMessageType;
@@ -21,7 +22,7 @@ export function ChatMessage({ message }: Props) {
         {isUser ? (
           <p className="whitespace-pre-wrap text-sm">{message.content}</p>
         ) : (
-          <Markdown content={message.content} />
+          <Markdown content={content} />
         )}
       </div>
     </div>
