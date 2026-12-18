@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { DocsError, fetchDocuments, generateDocument, unlinkDocument } from "../api/documents";
-import type { DocKind, DocsReady, TripDocument } from "../types/documents";
+import { DocsError, fetchDocuments, generateDocument, linkFile, unlinkDocument, unlinkFile } from "../api/documents";
+import type { DocKind, DocsReady, LinkedFile, TripDocument } from "../types/documents";
 
 export interface DocsProblem {
   message: string;
@@ -10,19 +10,22 @@ export interface DocsProblem {
 /** The active thread's Google Doc and Sheet, and generating them. */
 export function useThreadDocuments(threadId: number | null) {
   const [documents, setDocuments] = useState<Partial<Record<DocKind, TripDocument>>>({});
+  const [links, setLinks] = useState<LinkedFile[]>([]);
   const [ready, setReady] = useState<DocsReady | null>(null);
   const [generating, setGenerating] = useState<DocKind | null>(null);
   const [problem, setProblem] = useState<DocsProblem | null>(null);
 
   useEffect(() => {
     setDocuments({});
+    setLinks([]);
     setProblem(null);
     if (threadId === null) return;
     let cancelled = false;
     fetchDocuments(threadId)
-      .then(({ documents, ready }) => {
+      .then(({ documents, links, ready }) => {
         if (cancelled) return;
         setDocuments(Object.fromEntries(documents.map((d) => [d.kind, d])));
+        setLinks(links ?? []);
         setReady(ready);
       })
       .catch((e) => console.error("Failed to load documents:", e));
@@ -77,5 +80,43 @@ export function useThreadDocuments(threadId: number | null) {
     [threadId]
   );
 
-  return { documents, ready, generating, problem, generate, unlink, upsert, clearProblem: () => setProblem(null) };
+  /** Link an existing file; throws with a message to show in the form. */
+  const link = useCallback(
+    async (url: string, title: string): Promise<LinkedFile> => {
+      if (threadId === null) throw new DocsError("Start a conversation first.");
+      const { link, links } = await linkFile(threadId, url, title);
+      setLinks(links);
+      return link;
+    },
+    [threadId]
+  );
+
+  const unlinkLinked = useCallback(
+    async (linkId: number): Promise<boolean> => {
+      if (threadId === null) return false;
+      setProblem(null);
+      try {
+        setLinks(await unlinkFile(threadId, linkId));
+        return true;
+      } catch (e) {
+        setProblem({ message: (e as Error).message, code: null });
+        return false;
+      }
+    },
+    [threadId]
+  );
+
+  return {
+    documents,
+    links,
+    ready,
+    generating,
+    problem,
+    generate,
+    unlink,
+    link,
+    unlinkLinked,
+    upsert,
+    clearProblem: () => setProblem(null),
+  };
 }

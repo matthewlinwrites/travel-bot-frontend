@@ -3,9 +3,10 @@ import { Chat } from "./components/Chat";
 import { Sidebar } from "./components/Sidebar";
 import { MapPanel } from "./components/MapPanel";
 import { DocumentButtons } from "./components/DocumentButtons";
-import { RightPanel, type PanelView } from "./components/RightPanel";
+import { RightPanel } from "./components/RightPanel";
+import { LinkFileButton } from "./components/LinkFileButton";
 import { useThreadDocuments } from "./hooks/useThreadDocuments";
-import type { DocKind, TripDocument } from "./types/documents";
+import { linkView, type DocKind, type PanelView, type TripDocument } from "./types/documents";
 import { LoginPage } from "./components/LoginPage";
 import { RegisterPage } from "./components/RegisterPage";
 import { SettingsPage } from "./components/SettingsPage";
@@ -31,7 +32,13 @@ function AppContent() {
   const [places, setPlaces] = useState<Place[]>([]);
   const clearLocationsRef = useRef<() => void>(() => {});
   const docs = useThreadDocuments(activeThreadId);
-  const { upsert: upsertDocument, generate: generateDocument, unlink: unlinkDocument } = docs;
+  const {
+    upsert: upsertDocument,
+    generate: generateDocument,
+    unlink: unlinkDocument,
+    link: linkExistingFile,
+    unlinkLinked,
+  } = docs;
   // The right panel's tab, per thread: a newly opened thread starts on the map.
   const [panel, setPanel] = useState<{ threadId: number | null; view: PanelView }>({ threadId: null, view: "map" });
   const panelView: PanelView = panel.threadId === activeThreadId ? panel.view : "map";
@@ -51,6 +58,19 @@ function AppContent() {
       if (await unlinkDocument(kind)) showPanel("map");
     },
     [unlinkDocument, showPanel]
+  );
+  const handleLink = useCallback(
+    async (url: string, title: string) => {
+      const link = await linkExistingFile(url, title);
+      showPanel(linkView(link.id));
+    },
+    [linkExistingFile, showPanel]
+  );
+  const handleUnlinkLinked = useCallback(
+    async (linkId: number) => {
+      if (await unlinkLinked(linkId)) showPanel("map");
+    },
+    [unlinkLinked, showPanel]
   );
   const handleChatDocument = useCallback(
     (doc: TripDocument) => {
@@ -207,12 +227,15 @@ function AppContent() {
             onClearLocationsRef={(fn) => { clearLocationsRef.current = fn; }}
             onDocument={handleChatDocument}
             headerActions={
-              <DocumentButtons
-                documents={docs.documents}
-                generating={docs.generating}
-                disabled={activeThreadId === null}
-                onGenerate={handleGenerate}
-              />
+              <div className="flex shrink-0 gap-2">
+                <LinkFileButton disabled={activeThreadId === null} onLink={handleLink} />
+                <DocumentButtons
+                  documents={docs.documents}
+                  generating={docs.generating}
+                  disabled={activeThreadId === null}
+                  onGenerate={handleGenerate}
+                />
+              </div>
             }
           />
         </div>
@@ -221,10 +244,12 @@ function AppContent() {
             view={panelView}
             onViewChange={showPanel}
             documents={docs.documents}
+            links={docs.links}
             generating={docs.generating}
             problem={docs.problem}
             onDismissProblem={docs.clearProblem}
             onUnlink={handleUnlink}
+            onUnlinkLinked={handleUnlinkLinked}
             map={
               <MapPanel
                 places={places}

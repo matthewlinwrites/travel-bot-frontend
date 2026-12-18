@@ -1,6 +1,6 @@
 import { API_BASE } from "./config";
 import { authHeaders } from "./auth";
-import type { DocKind, DocsReady, TripDocument } from "../types/documents";
+import type { DocKind, DocsReady, LinkedFile, TripDocument } from "../types/documents";
 
 /** An error the user can act on; code says what (e.g. "google_reconnect"). */
 export class DocsError extends Error {
@@ -13,7 +13,7 @@ export class DocsError extends Error {
 
 export async function fetchDocuments(
   threadId: number
-): Promise<{ documents: TripDocument[]; ready: DocsReady }> {
+): Promise<{ documents: TripDocument[]; links: LinkedFile[]; ready: DocsReady }> {
   const res = await fetch(`${API_BASE}/threads/${threadId}/documents`, { headers: authHeaders() });
   if (!res.ok) throw new DocsError("Failed to load documents");
   return res.json();
@@ -41,4 +41,31 @@ export async function unlinkDocument(threadId: number, kind: DocKind): Promise<v
     headers: authHeaders(),
   });
   if (!res.ok) throw new DocsError("Couldn't unlink the file. Try again.");
+}
+
+/** Link an existing Google Doc/Sheet by its URL. Returns the chat's links. */
+export async function linkFile(
+  threadId: number,
+  url: string,
+  title: string
+): Promise<{ link: LinkedFile; links: LinkedFile[] }> {
+  const res = await fetch(`${API_BASE}/threads/${threadId}/links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ url, title }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new DocsError(typeof body.detail === "string" ? body.detail : "Couldn't link that file.");
+  }
+  return body;
+}
+
+export async function unlinkFile(threadId: number, linkId: number): Promise<LinkedFile[]> {
+  const res = await fetch(`${API_BASE}/threads/${threadId}/links/${linkId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new DocsError("Couldn't unlink the file. Try again.");
+  return (await res.json()).links;
 }
