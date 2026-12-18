@@ -1,7 +1,8 @@
-import type { ChatMessage, Thread } from "../types/chat";
+import { API_BASE } from "./config";
+import type { ChatMessage, Place, Thread } from "../types/chat";
 import { authHeaders } from "./auth";
 
-const BASE = "http://localhost:8000/api";
+const BASE = API_BASE;
 
 export async function fetchThreads(): Promise<Thread[]> {
   const res = await fetch(`${BASE}/threads`, { headers: authHeaders() });
@@ -58,4 +59,20 @@ export async function generateThreadTitle(
   });
   if (!res.ok) throw new Error("Failed to generate title");
   return res.json();
+}
+
+export async function fetchPlaces(threadId: number): Promise<Place[]> {
+  const res = await fetch(`${BASE}/threads/${threadId}/places`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to fetch places");
+  return res.json();
+}
+
+export async function clearPlaces(threadId: number): Promise<void> {
+  const res = await fetch(`${BASE}/threads/${threadId}/places`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to clear places");
 }

@@ -7,7 +7,7 @@ import { RegisterPage } from "./components/RegisterPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { CalendarPage } from "./components/CalendarPage";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import type { Thread } from "./types/chat";
+import type { Place, Thread } from "./types/chat";
 import {
   fetchThreads,
   createThread,
@@ -22,7 +22,7 @@ function AppContent() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<number | null>(null);
   const [currentView, setCurrentView] = useState<View>("login");
-  const [locationNames, setLocationNames] = useState<string[]>([]);
+  const [places, setPlaces] = useState<Place[]>([]);
   const clearLocationsRef = useRef<() => void>(() => {});
 
   const loadThreads = useCallback(async () => {
@@ -147,12 +147,15 @@ function AppContent() {
             key={activeThreadId}
             threadId={activeThreadId}
             onThreadUpdated={loadThreads}
-            onLocationNamesChange={setLocationNames}
+            onPlacesChange={setPlaces}
             onClearLocationsRef={(fn) => { clearLocationsRef.current = fn; }}
           />
         </div>
         <div className="w-[45%] border-l dark:border-gray-700">
-          <MapPanel locationNames={locationNames} onClear={() => clearLocationsRef.current()} />
+          <MapPanel
+            places={places}
+            onClear={() => clearLocationsRef.current()}
+          />
         </div>
       </div>
     </div>

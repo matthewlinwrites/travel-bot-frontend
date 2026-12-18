@@ -1,6 +1,7 @@
+import { API_BASE } from "./config";
 import { authHeaders } from "./auth";
 
-const API_URL = "http://localhost:8000/api/extract-locations";
+const API_URL = `${API_BASE}/extract-locations`;
 
 export async function extractLocationNames(text: string): Promise<string[]> {
   const response = await fetch(API_URL, {

@@ -1,10 +1,15 @@
 import { useState, useCallback, useEffect } from "react";
-import type { ChatMessage } from "../types/chat";
+import type { ChatMessage, Place } from "../types/chat";
 import { authHeaders } from "../api/auth";
-import { fetchMessages, generateThreadTitle } from "../api/threads";
-import { extractLocationNames } from "../api/locations";
+import {
+  clearPlaces as clearPlacesApi,
+  fetchMessages,
+  fetchPlaces,
+  generateThreadTitle,
+} from "../api/threads";
+import { API_BASE } from "../api/config";
 
-const API_URL = "http://localhost:8000/api/chat";
+const API_URL = `${API_BASE}/chat`;
 
 interface UseChatOptions {
   threadId: number | null;
@@ -15,32 +20,30 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [locationNames, setLocationNames] = useState<string[]>([]);
+  const [places, setPlaces] = useState<Place[]>([]);
 
   // Load persisted messages when threadId changes
   useEffect(() => {
     if (threadId === null) {
       setMessages([]);
-      setLocationNames([]);
+      setPlaces([]);
       return;
     }
     let cancelled = false;
     setIsLoading(true);
-    setLocationNames([]);
+    setPlaces([]);
+    const savedPlaces = fetchPlaces(threadId).catch((err) => {
+      console.error("Failed to load places:", err);
+      return [] as Place[];
+    });
     fetchMessages(threadId)
       .then(async (msgs) => {
         if (cancelled) return;
         setMessages(msgs);
 
-        // Extract location names from all existing assistant messages
-        const assistantTexts = msgs
-          .filter((m) => m.role === "assistant")
-          .map((m) => m.content);
-        if (assistantTexts.length > 0) {
-          const combinedText = assistantTexts.join("\n\n");
-          const names = await extractLocationNames(combinedText);
-          if (!cancelled) setLocationNames(names);
-        }
+        // The map shows the latest reply's place search results, if any
+        const saved = await savedPlaces;
+        if (!cancelled) setPlaces(saved);
       })
       .catch((err) => console.error("Failed to load messages:", err))
       .finally(() => {
@@ -51,10 +54,10 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
     };
   }, [threadId]);
 
-  const addLocationNames = useCallback((newNames: string[]) => {
-    setLocationNames((prev) => {
-      const seen = new Set(prev);
-      const unique = newNames.filter((n) => !seen.has(n));
+  const addPlaces = useCallback((newPlaces: Place[]) => {
+    setPlaces((prev) => {
+      const seen = new Set(prev.map((p) => p.place_id));
+      const unique = newPlaces.filter((p) => !seen.has(p.place_id));
       return unique.length > 0 ? [...prev, ...unique] : prev;
     });
   }, []);
@@ -68,6 +71,9 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
 
       // Auto-title: if this is the first user message, set thread title
       const isFirstMessage = messages.length === 0;
+
+      // The map shows only this reply's pins
+      setPlaces([]);
 
       try {
         const response = await fetch(API_URL, {
@@ -105,14 +111,31 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
 
               try {
                 const parsed = JSON.parse(data);
-                if (parsed.tool_call) {
+                if (parsed.places) {
+                  const { category, query, results } = parsed.places;
+                  addPlaces(
+                    (results as Omit<Place, "category" | "query">[]).map((r) => ({
+                      ...r,
+                      category,
+                      query,
+                    }))
+                  );
+                } else if (parsed.tool_call) {
                   // Show a status message while the tool executes
                   const toolName = parsed.tool_call.name;
                   const toolArgs = parsed.tool_call.arguments;
-                  const statusText =
-                    toolName === "create_calendar_event"
-                      ? `Creating calendar event: ${toolArgs.summary || "event"}...\n\n`
-                      : `Running ${toolName}...\n\n`;
+                  let statusText: string;
+                  if (toolName === "create_calendar_event") {
+                    statusText = `Creating calendar event: ${toolArgs.summary || "event"}...\n\n`;
+                  } else if (toolName === "update_calendar_event") {
+                    statusText = `Updating calendar event: ${toolArgs.event_summary || "event"}...\n\n`;
+                  } else if (toolName === "search_places") {
+                    statusText = `Searching Google Maps: ${toolArgs.query || "places"}...\n\n`;
+                  } else if (toolName === "delete_calendar_event") {
+                    statusText = `Deleting calendar event: ${toolArgs.event_summary || "event"}...\n\n`;
+                  } else {
+                    statusText = `Running ${toolName}...\n\n`;
+                  }
                   assistantContent += statusText;
                   setMessages((prev) => {
                     const updated = [...prev];
@@ -140,15 +163,6 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
           }
         }
 
-        // Extract location names from the completed assistant response
-        if (assistantContent) {
-          extractLocationNames(assistantContent)
-            .then((names) => addLocationNames(names))
-            .catch((err) =>
-              console.error("Failed to extract locations:", err)
-            );
-        }
-
         // Auto-title after first message using LLM
         if (isFirstMessage && threadId !== null) {
           generateThreadTitle(threadId, content)
@@ -170,12 +184,24 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
         setIsStreaming(false);
       }
     },
-    [messages, threadId, onThreadUpdated, addLocationNames]
+    [messages, threadId, onThreadUpdated, addPlaces]
   );
 
   const clearLocations = useCallback(() => {
-    setLocationNames([]);
-  }, []);
+    setPlaces([]);
+    if (threadId !== null) {
+      clearPlacesApi(threadId).catch((err) =>
+        console.error("Failed to clear places:", err)
+      );
+    }
+  }, [threadId]);
 
-  return { messages, isStreaming, isLoading, sendMessage, locationNames, clearLocations };
+  return {
+    messages,
+    isStreaming,
+    isLoading,
+    sendMessage,
+    places,
+    clearLocations,
+  };
 }

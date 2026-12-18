@@ -2,21 +2,22 @@ import { useRef, useEffect } from "react";
 import { useChat } from "../hooks/useChat";
 import { ChatMessage } from "./ChatMessage";
 import { ChatInput } from "./ChatInput";
+import type { Place } from "../types/chat";
 
 interface Props {
   threadId: number | null;
   onThreadUpdated: () => void;
-  onLocationNamesChange?: (names: string[]) => void;
+  onPlacesChange?: (places: Place[]) => void;
   onClearLocationsRef?: (fn: () => void) => void;
 }
 
 export function Chat({
   threadId,
   onThreadUpdated,
-  onLocationNamesChange,
+  onPlacesChange,
   onClearLocationsRef,
 }: Props) {
-  const { messages, isStreaming, isLoading, sendMessage, locationNames, clearLocations } =
+  const { messages, isStreaming, isLoading, sendMessage, places, clearLocations } =
     useChat({
       threadId,
       onThreadUpdated,
@@ -28,8 +29,8 @@ export function Chat({
   }, [messages]);
 
   useEffect(() => {
-    onLocationNamesChange?.(locationNames);
-  }, [locationNames, onLocationNamesChange]);
+    onPlacesChange?.(places);
+  }, [places, onPlacesChange]);
 
   useEffect(() => {
     onClearLocationsRef?.(clearLocations);

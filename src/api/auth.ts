@@ -1,6 +1,7 @@
+import { API_BASE } from "./config";
 import type { AuthResponse, SettingsUpdate, User } from "../types/chat";
 
-const BASE = "http://localhost:8000/api";
+const BASE = API_BASE;
 
 export function getToken(): string | null {
   return localStorage.getItem("token");

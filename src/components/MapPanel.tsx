@@ -1,124 +1,99 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
   APIProvider,
   Map,
   AdvancedMarker,
-  InfoWindow,
   Pin,
   useMap,
 } from "@vis.gl/react-google-maps";
-import type { Location } from "../types/chat";
+import type { Place, PlaceCategory } from "../types/chat";
+import { PlaceDetailsPanel } from "./PlaceDetailsPanel";
 
 interface Props {
-  locationNames: string[];
+  /** Real places the latest reply recommended (from Google Places). */
+  places: Place[];
   onClear?: () => void;
 }
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
-function MapMarkers({ locationNames }: Props) {
+const CATEGORY_STYLE: Record<
+  PlaceCategory,
+  { glyph: string; background: string; border: string }
+> = {
+  food: { glyph: "🍜", background: "#ef4444", border: "#b91c1c" },
+  cafe: { glyph: "☕", background: "#a16207", border: "#713f12" },
+  nightlife: { glyph: "🍸", background: "#7c3aed", border: "#5b21b6" },
+  wellness: { glyph: "💆", background: "#14b8a6", border: "#0f766e" },
+  sightseeing: { glyph: "📸", background: "#f59e0b", border: "#b45309" },
+  activity: { glyph: "🎟️", background: "#22c55e", border: "#15803d" },
+  shopping: { glyph: "🛍️", background: "#ec4899", border: "#be185d" },
+  lodging: { glyph: "🏨", background: "#3b82f6", border: "#1d4ed8" },
+  other: { glyph: "📍", background: "#6b7280", border: "#374151" },
+};
+
+function categoryStyle(category: string) {
+  return CATEGORY_STYLE[category as PlaceCategory] ?? CATEGORY_STYLE.other;
+}
+
+function PlaceMarkers({
+  places,
+  selectedId,
+  onSelect,
+}: {
+  places: Place[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
   const map = useMap();
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [selectedLocation, setSelectedLocation] = useState<Location | null>(
-    null
-  );
-  const geocodedRef = useRef<Set<string>>(new Set());
 
-  const geocodeNames = useCallback(
-    async (names: string[]) => {
-      if (!map || names.length === 0) return;
-
-      const geocoder = new google.maps.Geocoder();
-      const newLocations: Location[] = [];
-
-      for (const name of names) {
-        if (geocodedRef.current.has(name)) continue;
-        geocodedRef.current.add(name);
-
-        try {
-          const result = await geocoder.geocode({ address: name });
-          if (result.results.length > 0) {
-            const { lat, lng } = result.results[0].geometry.location;
-            newLocations.push({ name, lat: lat(), lng: lng() });
-          }
-        } catch {
-          // Skip failed geocode
-        }
-      }
-
-      if (newLocations.length > 0) {
-        setLocations((prev) => [...prev, ...newLocations]);
-      }
-    },
-    [map]
-  );
-
-  // Reset when locationNames changes completely (thread switch)
+  // Zoom to this reply's places whenever they change
+  const fitKey = places.map((p) => p.place_id).join("|");
   useEffect(() => {
-    geocodedRef.current = new Set();
-    setLocations([]);
-    setSelectedLocation(null);
-  }, [locationNames.length === 0 ? "empty" : locationNames[0]]);
-
-  // Geocode new names
-  useEffect(() => {
-    const newNames = locationNames.filter(
-      (n) => !geocodedRef.current.has(n)
-    );
-    if (newNames.length > 0) {
-      geocodeNames(newNames);
-    }
-  }, [locationNames, geocodeNames]);
-
-  // Fit bounds when locations change
-  useEffect(() => {
-    if (!map || locations.length === 0) return;
-
-    if (locations.length === 1) {
-      map.setCenter({ lat: locations[0].lat, lng: locations[0].lng });
-      map.setZoom(12);
+    if (!map || places.length === 0) return;
+    if (places.length === 1) {
+      map.setCenter({ lat: places[0].lat, lng: places[0].lng });
+      map.setZoom(15);
     } else {
       const bounds = new google.maps.LatLngBounds();
-      locations.forEach((loc) => bounds.extend({ lat: loc.lat, lng: loc.lng }));
+      places.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
       map.fitBounds(bounds, 60);
     }
-  }, [map, locations]);
+    // fitKey stands in for places: refit only when the set of pins changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, fitKey]);
 
   return (
     <>
-      {locations.map((loc, i) => (
-        <AdvancedMarker
-          key={loc.name}
-          position={{ lat: loc.lat, lng: loc.lng }}
-          onClick={() => setSelectedLocation(loc)}
-          title={loc.name}
-        >
-          <Pin
-            background="#4f46e5"
-            glyphColor="#ffffff"
-            borderColor="#3730a3"
-            glyph={String(i + 1)}
-          />
-        </AdvancedMarker>
-      ))}
-      {selectedLocation && (
-        <InfoWindow
-          position={{
-            lat: selectedLocation.lat,
-            lng: selectedLocation.lng,
-          }}
-          onCloseClick={() => setSelectedLocation(null)}
-        >
-          <div className="font-medium text-gray-900">
-            {selectedLocation.name}
-          </div>
-        </InfoWindow>
-      )}
+      {places.map((place) => {
+        const style = categoryStyle(place.category);
+        const selected = place.place_id === selectedId;
+        return (
+          <AdvancedMarker
+            key={place.place_id}
+            position={{ lat: place.lat, lng: place.lng }}
+            onClick={() => onSelect(place.place_id)}
+            title={place.name}
+            zIndex={selected ? 20 : 10}
+          >
+            <Pin
+              background={style.background}
+              borderColor={selected ? "#111827" : style.border}
+              glyph={style.glyph}
+              scale={selected ? 1.4 : 1.15}
+            />
+          </AdvancedMarker>
+        );
+      })}
     </>
   );
 }
 
-export function MapPanel({ locationNames, onClear }: Props) {
+export function MapPanel({ places, onClear }: Props) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Only show the card while its place is still on the map
+  const selected = places.find((p) => p.place_id === selectedId) ?? null;
+
   if (!API_KEY) {
     return (
       <div className="flex h-full items-center justify-center bg-gray-100 dark:bg-gray-800 p-8">
@@ -126,9 +101,7 @@ export function MapPanel({ locationNames, onClear }: Props) {
           <p className="text-lg font-medium mb-2">Map not configured</p>
           <p className="text-sm">
             Add your Google Maps API key to{" "}
-            <code className="bg-gray-200 dark:bg-gray-700 px-1 rounded">
-              frontend/.env
-            </code>{" "}
+            <code className="bg-gray-200 dark:bg-gray-700 px-1 rounded">frontend/.env</code>{" "}
             as{" "}
             <code className="bg-gray-200 dark:bg-gray-700 px-1 rounded">
               VITE_GOOGLE_MAPS_API_KEY
@@ -147,10 +120,21 @@ export function MapPanel({ locationNames, onClear }: Props) {
           defaultZoom={2}
           mapId="travel-bot-map"
           className="h-full w-full"
+          onClick={() => setSelectedId(null)}
         >
-          <MapMarkers locationNames={locationNames} />
+          <PlaceMarkers places={places} selectedId={selected?.place_id ?? null} onSelect={setSelectedId} />
         </Map>
-        {locationNames.length > 0 && onClear && (
+
+        {selected && (
+          <PlaceDetailsPanel
+            key={selected.place_id}
+            place={selected}
+            glyph={categoryStyle(selected.category).glyph}
+            onClose={() => setSelectedId(null)}
+          />
+        )}
+
+        {places.length > 0 && onClear && (
           <button
             onClick={onClear}
             className="absolute top-3 left-1/2 -translate-x-1/2 z-10 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-medium px-4 py-2 rounded-full shadow-md border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"

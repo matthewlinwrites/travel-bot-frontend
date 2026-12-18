@@ -1,6 +1,7 @@
+import { API_BASE } from "./config";
 import { authHeaders } from "./auth";
 
-const BASE = "http://localhost:8000/api";
+const BASE = API_BASE;
 
 export async function getGoogleAuthUrl(): Promise<string> {
   const res = await fetch(`${BASE}/google/auth-url`, {

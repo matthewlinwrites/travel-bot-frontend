@@ -9,6 +9,56 @@ export interface Location {
   lng: number;
 }
 
+export type PlaceCategory =
+  | "food"
+  | "cafe"
+  | "nightlife"
+  | "wellness"
+  | "sightseeing"
+  | "activity"
+  | "shopping"
+  | "lodging"
+  | "other";
+
+/** A real place the assistant recommended (from Google Places). */
+export interface Place {
+  place_id: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  rating: number | null;
+  user_rating_count: number | null;
+  price_level: string;
+  maps_url: string;
+  type_label: string;
+  category: PlaceCategory;
+  query: string;
+}
+
+/** Full details for the card shown when a place pin is clicked. */
+export interface PlaceDetails {
+  place_id: string;
+  name: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  rating: number | null;
+  user_rating_count: number | null;
+  price_level: string;
+  price_range: string;
+  type_label: string;
+  summary: string;
+  open_now: boolean | null;
+  hours: string[];
+  phone: string;
+  website: string;
+  maps_url: string;
+  features: string[];
+  photos: { url: string; attribution: string }[];
+  reviews: { author: string; rating: number | null; when: string; text: string }[];
+}
+
 export interface Thread {
   id: number;
   title: string;
