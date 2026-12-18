@@ -1,8 +1,9 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, type ReactNode } from "react";
 import { useChat } from "../hooks/useChat";
 import { ChatMessage } from "./ChatMessage";
 import { ChatInput } from "./ChatInput";
 import type { Place } from "../types/chat";
+import type { TripDocument } from "../types/documents";
 
 interface Props {
   threadId: number | null;
@@ -10,6 +11,9 @@ interface Props {
   onThreadUpdated: () => void;
   onPlacesChange?: (places: Place[]) => void;
   onClearLocationsRef?: (fn: () => void) => void;
+  onDocument?: (doc: TripDocument) => void;
+  /** Shown at the top right of the header (the Doc / Sheet buttons). */
+  headerActions?: ReactNode;
 }
 
 export function Chat({
@@ -18,12 +22,15 @@ export function Chat({
   onThreadUpdated,
   onPlacesChange,
   onClearLocationsRef,
+  onDocument,
+  headerActions,
 }: Props) {
   const { messages, isStreaming, isLoading, sendMessage, places, clearLocations } =
     useChat({
       threadId,
       hasUnread,
       onThreadUpdated,
+      onDocument,
     });
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -41,13 +48,16 @@ export function Chat({
 
   return (
     <div className="flex h-screen flex-1 flex-col bg-white dark:bg-gray-900">
-      <header className="border-b px-6 py-4 dark:border-gray-700">
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
-          Travel Bot
-        </h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          Plan your trip with AI assistance
-        </p>
+      <header className="flex items-center justify-between gap-4 border-b px-6 py-4 dark:border-gray-700">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
+            Travel Bot
+          </h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Plan your trip with AI assistance
+          </p>
+        </div>
+        {headerActions}
       </header>
 
       <div className="flex-1 overflow-y-auto p-6">
