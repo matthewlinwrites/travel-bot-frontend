@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { DocsError, fetchDocuments, generateDocument } from "../api/documents";
+import { DocsError, fetchDocuments, generateDocument, unlinkDocument } from "../api/documents";
 import type { DocKind, DocsReady, TripDocument } from "../types/documents";
 
 export interface DocsProblem {
@@ -56,5 +56,26 @@ export function useThreadDocuments(threadId: number | null) {
     [threadId, upsert]
   );
 
-  return { documents, ready, generating, problem, generate, upsert, clearProblem: () => setProblem(null) };
+  /** Forget the chat's Doc or Sheet (it stays in Drive); true on success. */
+  const unlink = useCallback(
+    async (kind: DocKind): Promise<boolean> => {
+      if (threadId === null) return false;
+      setProblem(null);
+      try {
+        await unlinkDocument(threadId, kind);
+        setDocuments((prev) => {
+          const next = { ...prev };
+          delete next[kind];
+          return next;
+        });
+        return true;
+      } catch (e) {
+        setProblem({ message: (e as Error).message, code: null });
+        return false;
+      }
+    },
+    [threadId]
+  );
+
+  return { documents, ready, generating, problem, generate, unlink, upsert, clearProblem: () => setProblem(null) };
 }
