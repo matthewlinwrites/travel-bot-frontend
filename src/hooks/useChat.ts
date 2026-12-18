@@ -82,6 +82,8 @@ export function useChat({ threadId, onThreadUpdated }: UseChatOptions) {
           body: JSON.stringify({
             messages: updatedMessages,
             thread_id: threadId,
+            // So the assistant knows the user's "today" and which timezone to use
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           }),
         });
 
