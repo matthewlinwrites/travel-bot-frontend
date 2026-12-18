@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 interface Props {
   disabled: boolean;
-  /** Link the file; reject with an Error whose message is shown in the form. */
-  onLink: (url: string, title: string) => Promise<void>;
+  /** Link the file: true if linked, false if the user cancelled (e.g. declined to
+   * replace the current Doc). Reject with an Error to show its message. */
+  onLink: (url: string, title: string) => Promise<boolean>;
 }
 
 /** Header button + popover: link an existing Google Doc or Sheet by URL. */
@@ -35,10 +36,11 @@ export function LinkFileButton({ disabled, onLink }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await onLink(url.trim(), title.trim());
-      setUrl("");
-      setTitle("");
-      setOpen(false);
+      if (await onLink(url.trim(), title.trim())) {
+        setUrl("");
+        setTitle("");
+        setOpen(false);
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -64,7 +66,8 @@ export function LinkFileButton({ disabled, onLink }: Props) {
           className="absolute right-0 top-full z-20 mt-2 w-80 space-y-2 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-800"
         >
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Link an existing Google Doc or Sheet. It opens next to the chat, where you can edit it.
+            Link an existing Google Doc or Sheet. It opens next to the chat, where you can edit
+            it. A chat has one Doc and one Sheet.
           </p>
           <input
             value={url}

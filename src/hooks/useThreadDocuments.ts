@@ -82,9 +82,9 @@ export function useThreadDocuments(threadId: number | null) {
 
   /** Link an existing file; throws with a message to show in the form. */
   const link = useCallback(
-    async (url: string, title: string): Promise<LinkedFile> => {
+    async (url: string, title: string, replace = false): Promise<LinkedFile> => {
       if (threadId === null) throw new DocsError("Start a conversation first.");
-      const { link, links, documents } = await linkFile(threadId, url, title);
+      const { link, links, documents } = await linkFile(threadId, url, title, replace);
       setLinks(links);
       // Linking replaces a generated file of the same kind (it stays in Drive).
       setDocuments(Object.fromEntries(documents.map((d) => [d.kind, d])));

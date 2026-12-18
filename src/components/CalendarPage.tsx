@@ -528,7 +528,7 @@ export function CalendarPage({ onBack }: Props) {
             <div className="px-4 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
               <div className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">Shortcuts</div>
               <div><Kbd>d</Kbd> <Kbd>w</Kbd> <Kbd>m</Kbd> day, week, month</div>
-              <div><Kbd>t</Kbd> today · <Kbd>j</Kbd> <Kbd>k</Kbd> next, previous</div>
+              <div><Kbd>t</Kbd> today</div>
             </div>
           </aside>
         )}

@@ -72,15 +72,17 @@ flowchart LR
 ```
 
 - **🔗 Link** (top right of the chat) attaches an existing Google Doc or Sheet by its
-  URL, with an optional name. Each linked file gets its own 🔗 tab, where you edit it
-  in Google's editor as yourself. Up to 10 per chat; **Unlink** detaches it (the file
-  stays in Drive). The app never writes to linked files: its `drive.file` permission
+  URL, with an optional name. It gets a 🔗 tab, where you edit it in Google's editor
+  as yourself. **Unlink** detaches it (the file stays in Drive). The app never writes to linked files: its `drive.file` permission
   only covers files it created, and *Update* would overwrite your content. Linked
   files live in their own `linked_document` table.
 - **A linked file is the source of truth.** Once a Doc is linked, the chat won't
   create or update its own Doc (the header shows **🔗 Linked Doc**, which opens it,
   and asking in chat points you to it). Same for Sheets. Linking a Doc also unlinks a
   Doc the app made for this chat (it stays in Drive). Unlink to go back.
+- **One Doc and one Sheet per chat**, linked or generated. Linking a second Doc asks
+  whether to replace the current one (which stays in Drive); the server refuses
+  without that OK, so a chat never has two.
 - Asking for a change ("move Hakone to the Tokyo days", "…in the doc") rewrites the
   plan with the change applied. Everyday verbs like *add* or *move* only count as
   calendar changes next to a time or date ("move dinner to 8pm"), or with words
