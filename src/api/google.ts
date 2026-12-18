@@ -31,6 +31,15 @@ export interface CalendarEvent {
   colorId?: string;
   /** Link to the event in Google Calendar. */
   htmlLink?: string;
+  /** Google's raw attendee list; `self` marks the signed-in user. */
+  attendees?: CalendarPerson[];
+  organizer?: CalendarPerson;
+}
+
+export interface CalendarPerson {
+  email?: string;
+  displayName?: string;
+  self?: boolean;
 }
 
 export interface CreateEventParams {
