@@ -1,4 +1,5 @@
 import type { ChatMessage as ChatMessageType } from "../types/chat";
+import { mergeDuplicateDateSections } from "../utils/mergeDateSections";
 
 interface Props {
   message: ChatMessageType;
@@ -6,6 +7,7 @@ interface Props {
 
 export function ChatMessage({ message }: Props) {
   const isUser = message.role === "user";
+  const content = isUser ? message.content : mergeDuplicateDateSections(message.content);
 
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-4`}>
@@ -16,7 +18,7 @@ export function ChatMessage({ message }: Props) {
             : "bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100"
         }`}
       >
-        <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+        <p className="whitespace-pre-wrap text-sm">{content}</p>
       </div>
     </div>
   );
