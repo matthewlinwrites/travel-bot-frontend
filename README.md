@@ -60,10 +60,13 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
   italic aside and a bold highlight, **Travel:** with options, each stop as a bold
   title (⭐ for must-sees) with bullets ("Why it matters: …", hours, prices), meal
   ideas with bold names, **Stay:**, and a divider between days.
-- How it's built: pass 1 extracts every day and stop; pass 2 (one call per day, in
-  parallel) adds the day's theme, travel, stay, reasons, details and options. Pass 2
-  output must be grounded in the conversation (its words and every number appear
-  there) or it's dropped, so the small model can't invent prices, hours or ratings.
+- How it's built: when the chat's latest itinerary is written as sections and
+  bullets (the usual case), it's **read directly**: every section and stop, verbatim,
+  instantly, nothing invented. Section headings like "December 26 – December 30:
+  Tokyo" keep their date range. Only unstructured replies, or a change still to make
+  ("move Hakone… in the doc"), go to the model: pass 1 extracts every stop, pass 2
+  adds detail only when the plan has more to say, and anything pass 2 adds must be
+  grounded in the conversation (its words and every number) or it's dropped.
 - Each conversation has at most one Doc and one Sheet. **Update** rewrites the same
   file, so your Drive doesn't fill up with copies. If you delete the file in Drive,
   the next update makes a new one.
