@@ -52,6 +52,18 @@ A chat assistant for planning trips. Ask it about a trip; it recommends real pla
 - The right side shows **Map**, **Doc** or **Sheet** tabs (one per file this
   conversation has). It opens on the Map, and switches to a file when one is made.
   **Open in Google ↗** opens the file in a new tab.
+- **Sheet format:** Date · Time · Activity · Notes · $ · Points. Bold date on a day's
+  first row with its area beneath, a blank row between days, meals in green, places
+  linked to Google Maps, gray frozen header, and a `$` header that totals the trip
+  (`=SUM(E2:E)`). The tab is named after the destination (e.g. "Tokyo").
+- **Doc format:** a heading per day ("Dec 27 (Sun) — Arrival in Tokyo 🇯🇵"), an
+  italic aside and a bold highlight, **Travel:** with options, each stop as a bold
+  title (⭐ for must-sees) with bullets ("Why it matters: …", hours, prices), meal
+  ideas with bold names, **Stay:**, and a divider between days.
+- How it's built: pass 1 extracts every day and stop; pass 2 (one call per day, in
+  parallel) adds the day's theme, travel, stay, reasons, details and options. Pass 2
+  output must be grounded in the conversation (its words and every number appear
+  there) or it's dropped, so the small model can't invent prices, hours or ratings.
 - Each conversation has at most one Doc and one Sheet. **Update** rewrites the same
   file, so your Drive doesn't fill up with copies. If you delete the file in Drive,
   the next update makes a new one.
